@@ -1,3 +1,5 @@
+**New in 1.1.1:** songs of certain rare lengths no longer fail while their lyrics are being timed.
+
 **Windows:** download `Karaoke-Anything.exe` below and double-click it. Nothing else needs to be installed.
 Windows may warn about an unknown publisher, because the file isn't signed: choose *More info*, then *Run anyway*.
 The first start downloads about 3 GB of software, and the first song another 5 GB of AI models.
