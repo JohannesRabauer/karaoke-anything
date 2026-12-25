@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karaoke remote</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#home{padding-top:1.5rem;padding-bottom:9rem}
+#add h1{font-size:2rem;margin-bottom:1rem}
+#songs li{gap:.8rem;padding:.6rem 0}#songs div{flex:1;min-width:0}#songs strong{display:block}
+#songs .pick{background:var(--raised);color:var(--text);font-weight:600;flex:none}
+#songs .pick:disabled{color:var(--spot);opacity:1}
+#cheer{position:fixed;inset:auto 0 0;background:var(--raised);display:grid;grid-template-columns:repeat(8,1fr);padding:.5rem .4rem calc(.5rem + env(safe-area-inset-bottom))}
+#cheer button{font-size:clamp(1.5rem,8vw,2.4rem);padding:.4rem 0;touch-action:manipulation}
+#cheer button:active{transform:scale(1.35)}
+</style>
+</head>
+<body>
+<main id="home">
+  <form id="add">
+    <h1>What do you want to sing?</h1>
+    <label class="drop" for="file"><b class="main">Choose files</b><span>music or videos from your phone</span></label>
+    <input id="file" type="file" multiple accept="audio/*,video/*,.mkv,.flac,.opus,.wma,.avi">
+    <p id="add-error" role="alert"></p>
+  </form>
+  <p id="status" aria-live="polite"></p>
+  <section><h2>Songbook</h2><ul id="songs"></ul></section>
+</main>
+<div id="cheer" aria-label="Throw something on stage"></div>
+<script type="module">
+import { message, t, translatePage } from "./i18n.js";
+import { uploads } from "./upload.js";
+translatePage();
+const $ = s => document.querySelector(s);
+const el = (tag, p = {}, ...k) => { const e = Object.assign(document.createElement(tag), p); e.append(...k); return e; };
+async function api(path, body) {
+  const r = await fetch("/api/" + path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Error(t("The karaoke PC can't be reached.")); });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? message(d.detail) : t("Something went wrong."));
+  return d;
+}
+const say = text => { $("#add-error").textContent = text; };
+async function refresh() {
+  try {
+    const [{ songs, jobs }, { next }] = await Promise.all([api("songs"), api("party")]);
+    const busy = jobs.filter(j => j.stage !== "failed").length;
+    $("#status").textContent = busy ? busy === 1 ? t("1 song is being prepared. It takes a few minutes.") : t("{0} songs are being prepared. Each takes a few minutes.", busy) : "";
+    $("#songs").replaceChildren(...songs.map(s => {
+      const at = next.findIndex(n => n.id === s.id);
+      return el("li", {}, el("div", {}, el("strong", { textContent: s.track || s.title }), el("small", { textContent: s.artist || "" })),
+        el("button", { className: "pick", textContent: at < 0 ? t("Sing next") : t("No. {0}", at + 1), disabled: at >= 0, onclick: () => api("next", { id: s.id }).then(refresh, e => say(e.message)) }));
+    }));
+    if (!songs.length) $("#songs").append(el("li", { textContent: t("No songs yet. Add the first one above.") }));
+  } catch (e) { say(e.message); }
+}
+uploads($("#add"), say, refresh);
+$("#cheer").append(...["👏", "❤️", "🔥", "😂", "🎉", "🤘", "🐱", "🍅"].map(x => el("button", { textContent: x, onclick: () => { navigator.vibrate?.(15); api("react", { emoji: x }).catch(e => say(e.message)); } })));
+const news = new EventSource("/api/events");
+news.onmessage = e => JSON.parse(e.data).type !== "react" && refresh();
+news.onopen = refresh;
+refresh();
+</script>
+</body>
+</html>

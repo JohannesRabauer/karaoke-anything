@@ -1,0 +1,25 @@
+[project]
+name = "karaoke-anything"
+version = "1.0.0"
+description = "Turn your music files into sing-along versions, on your own PC"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi", "uvicorn", 
+  "torch==2.6.0", "torchaudio==2.6.0", "torchvision==0.21.0",
+  "audio-separator[cpu]", "faster-whisper", "uroman", "num2words",
+  "soundfile", "numpy", "requests", "segno", "imageio-ffmpeg",
+]
+[dependency-groups]
+dev = ["pytest", "httpx"]
+
+[tool.uv]
+default-groups = []
+package = false
+[[tool.uv.index]]
+name = "cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+[tool.uv.sources]
+torch = [{ index = "cu124", marker = "sys_platform != 'darwin'" }]
+torchaudio = [{ index = "cu124", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "cu124", marker = "sys_platform != 'darwin'" }]

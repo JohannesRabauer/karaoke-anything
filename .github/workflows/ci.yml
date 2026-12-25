@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      # The tests need neither the AI models nor PyTorch, so skip those gigabytes here.
+      - run: uv venv
+      - run: uv pip install pytest httpx fastapi uvicorn numpy requests num2words uroman segno soundfile imageio-ffmpeg
+      - run: uv run --no-project pytest -q
+      - run: uv lock --check
+      - name: Check JavaScript syntax
+        shell: bash
+        run: for f in static/*.js; do node --check --input-type=module < "$f"; done

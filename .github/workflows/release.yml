@@ -1,0 +1,50 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      UV_VERSION: "0.14.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml
+      - name: Build the zip
+        run: |
+          dir="Karaoke-Anything"
+          mkdir "$dir"
+          git archive HEAD -- app.py pipeline.py lyrics.py align.py static pyproject.toml uv.lock start.bat start-party.bat README.md LICENSE | tar -x -C "$dir"
+          base="https://github.com/astral-sh/uv/releases/download/$UV_VERSION"
+          curl -sSfLO "$base/uv-x86_64-pc-windows-msvc.zip"
+          curl -sSfLO "$base/uv-x86_64-pc-windows-msvc.zip.sha256"
+          sha256sum -c uv-x86_64-pc-windows-msvc.zip.sha256
+          7z e uv-x86_64-pc-windows-msvc.zip uv.exe -r -o"$dir"
+          curl -sSfL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$dir/uv-LICENSE.txt"
+          7z a "Karaoke-Anything-$GITHUB_REF_NAME-windows.zip" "$dir"
+      # Start the packaged app exactly as a user would, on a machine without uv.
+      - name: Try the zip
+        run: |
+          mkdir try && cd try && 7z x ../Karaoke-Anything-*.zip > /dev/null
+          (cmd //c "Karaoke-Anything\\start.bat" > ../server.log 2>&1 < /dev/null &)
+          for i in $(seq 180); do
+            curl -sf http://localhost:8765/api/songs && exit 0
+            sleep 5
+          done
+          cat ../server.log; exit 1
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Karaoke-Anything-*-windows.zip --title "Karaoke Anything ${GITHUB_REF_NAME#v}" --generate-notes --notes-file docs/release-notes.md

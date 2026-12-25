@@ -1,0 +1,151 @@
+# Karaoke Anything
+
+**Drop in a song or music video. Two or three minutes later, sing along to it.** The singer is gone, the lyrics light
+up letter by letter, and a choir of cats lip-syncs to the voice that was removed. It all runs on your own PC.
+
+![A choir of cats, a disco, a comic page and a singing planet perform a song while its lyrics light up](docs/preview.gif)
+
+[**Download for Windows**](https://github.com/JohannesRabauer/karaoke-anything/releases/latest) ·
+[![CI](https://github.com/JohannesRabauer/karaoke-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/JohannesRabauer/karaoke-anything/actions/workflows/ci.yml)
+
+## Start singing
+
+1. Download the zip from the [latest release](https://github.com/JohannesRabauer/karaoke-anything/releases/latest) and unpack it.
+2. Double-click `start.bat`. Windows may warn about an unknown publisher, because the file isn't signed.
+3. Your browser opens. Choose your music files or videos, or drag them onto the page.
+
+MP3, M4A, FLAC, WAV, OGG, MP4, MKV, WebM and other common formats work. If the file is a video, it plays behind the
+lyrics. Copy-protected files can't be opened.
+
+You don't need to install anything first. The first start downloads about 3 GB of software, and the first song
+another 5 GB of AI models. After that, a 4-minute song takes 2 to 3 minutes on an RTX 3060 laptop, and finished
+songs open right away.
+
+**You need:** Windows 10 or 11, about 15 GB of free disk space, and an NVIDIA graphics card with 6 GB of memory.
+Without one it falls back to the processor, which is much slower and not tested.
+
+## The show
+
+| | |
+|---|---|
+| ![Five cats on a stage](docs/cats.jpg) **Cat choir.** Their mouths follow the original singer. | ![Mirror ball over a lit dance floor](docs/disco.jpg) **Disco.** The dance floor changes with the beat. |
+| ![Comic rays with a speech burst](docs/comic.jpg) **Comic.** BAM! on every fourth beat. | ![A singing planet with rings](docs/space.jpg) **Space opera.** Watch for the astronaut cat. |
+
+Or keep the original music video, dimmed if you like. Each stage goes with any lyric style:
+
+- **Fill** colours the words letter by letter
+- **Ball** has a singing ball that bounces from word to word
+- **Pop** lifts the current word
+- **Hop** makes every letter jump as you sing it
+- **Slam** crashes each word into the line
+
+A crowd waves along, and a final verdict awaits at the end of the song. The *Original voice* slider brings the
+singer back quietly when you need help, and *Fix lyrics* swaps or edits the text and re-times it in seconds.
+
+| Key | |
+|---|---|
+| Space | play or pause |
+| ← → | jump 5 seconds |
+| S, L | next stage, next lyric style |
+| X | surprise me |
+| C | confetti |
+| F, Esc | full screen, back to the songbook |
+
+On a phone, the full screen button turns the stage to landscape, on iPhones too. Tap the stage to show or hide the
+controls.
+
+**Sound and picture don't match?** The player follows the delay your browser reports, but it can't see the delay of a
+TV or of some Bluetooth speakers. Press *Show*, then *Test* next to *Speaker delay*, and adjust until the beep comes
+when the ball lands. Each device remembers its own setting. *Lyrics timing* shifts only the lyrics, for one song.
+
+The app speaks English and German, and follows the language of your browser. To add another language, translate
+[`static/de.json`](static/de.json) and list it in `static/i18n.js`.
+
+## Party mode
+
+<img src="docs/remote.jpg" alt="Phone page with a link field, the songbook and emoji buttons" width="220" align="right">
+
+Start `start-party.bat` instead. The home page then shows a QR code. Guests on your Wi-Fi scan it to add songs from their phones,
+choose what is sung next, and throw emojis on stage. They need no app, just a browser. A TV or tablet can open the
+player too, at the same address without `/remote`.
+
+Guests can't remove songs or change lyrics. There is no password, so use this on your home network only.
+
+**The phone can't connect?** Set your Wi-Fi to *Private network* in the Windows settings, and allow Python when the
+firewall asks. If it doesn't ask, run this in PowerShell as administrator:
+
+```powershell
+New-NetFirewallRule -DisplayName "Karaoke" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
+```
+
+<br clear="right">
+
+## How it works
+
+| Step | Tool |
+|---|---|
+| Read music and video files | [FFmpeg](https://ffmpeg.org) |
+| Split voice and music | BS-Roformer, through [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) |
+| Hear what is sung | Whisper large-v3, through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
+| Look up lyrics, if you turn it on | [LRCLIB](https://lrclib.net), picking the version that best matches what was heard |
+| Time every letter | Meta's MMS acoustic model and a Viterbi search in [`align.py`](align.py) |
+
+By default the lyrics are written down by ear, with some mistakes. *Fix lyrics* lets you correct or paste them. You can
+also turn on looking them up at LRCLIB, a community database. Published line times rarely fit a music video with a
+longer intro or an extra scene, so the app follows that shift along the song.
+
+**How exact is the timing?** Checked against the hand-made word timings of
+[JamendoLyrics](https://github.com/f90/jamendolyrics) on a handful of English and German songs: on clearly sung ones,
+the typical word starts within 25 to 45 ms of the human annotation, on a hard rock track within 150 ms.
+
+English and German are tested. Other languages should work, since the models know many more.
+
+## Run from source
+
+Install [uv](https://docs.astral.sh/uv/), then:
+
+```powershell
+git clone https://github.com/JohannesRabauer/karaoke-anything
+cd karaoke-anything
+.\start.bat
+```
+
+On Linux use `./start.sh`. The automated tests run there, but nobody has made a song on it yet.
+
+To look at the player without a graphics card, run `uv run python tools/make_demo.py` first. It adds a
+short demo song.
+
+| File | |
+|---|---|
+| `app.py` | web server, song queue, party mode |
+| `pipeline.py` | the steps from file to finished song |
+| `lyrics.py` | lyrics search and matching |
+| `align.py` | word and letter timing |
+| `static/` | the web pages; `show.js` draws the stages, `sync.js` keeps picture and sound together |
+
+Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.0` that matches the version in `pyproject.toml`
+builds the zip, starts it on a clean Windows machine, and publishes the release.
+
+## Good to know
+
+- Songs, models and the Python environment are kept in `%USERPROFILE%\.karaoke`. Set `KARAOKE_HOME` to move them.
+  Whisper and the acoustic model are in `%USERPROFILE%\.cache`.
+- Audio is processed on your PC and never leaves it. Only if you turn on the lyrics lookup, or search in *Fix lyrics*,
+  artist and title are sent to LRCLIB.
+- **Use music you are allowed to use.** Songs, videos and lyrics belong to their owners. Singing at home with your own
+  files is what this app is for. Singing in public, or sharing or uploading the results, usually needs a licence.
+- This project contains no music and no commercial lyrics. It doesn't download music and doesn't remove copy protection.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The parts it downloads on first use have their own terms:
+
+- **Voice separation:** a model from the [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui)
+  community, through [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (MIT). Thanks to
+  Anjok07, aufr33 and everyone who trains and shares these models.
+- **Speech recognition:** Whisper by OpenAI (MIT).
+- **Word timing:** Meta's MMS model, for **non-commercial use only** (CC BY-NC 4.0). So don't use this app commercially
+  as it is.
+
+The [Bricolage Grotesque](static/bricolage-OFL.txt) font is under the Open Font License. The Windows zip includes
+[uv](https://github.com/astral-sh/uv) by Astral, under the MIT licence.
