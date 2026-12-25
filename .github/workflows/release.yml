@@ -38,7 +38,7 @@ jobs:
           cat exe.log; exit 1
       - name: Try the zip
         run: |
-          cd "$RUNNER_TEMP" && unzip -q "$GITHUB_WORKSPACE"/dist/Karaoke-Anything-*.zip
+          cd "$RUNNER_TEMP" && "$SYSTEMROOT/System32/tar.exe" -xf "$GITHUB_WORKSPACE"/dist/Karaoke-Anything-v*.zip
           (cmd //c "Karaoke-Anything\\start.bat --port 8766" > zip.log 2>&1 < /dev/null &)
           for i in $(seq 60); do
             curl -sf http://localhost:8766/api/songs && exit 0

@@ -15,7 +15,7 @@ git archive HEAD -- app.py pipeline.py lyrics.py align.py static pyproject.toml 
   curl -sSfLO "$base/uv-x86_64-pc-windows-msvc.zip"
   curl -sSfLO "$base/uv-x86_64-pc-windows-msvc.zip.sha256"
   sha256sum -c uv-x86_64-pc-windows-msvc.zip.sha256
-  unzip -jq uv-x86_64-pc-windows-msvc.zip '*uv.exe' -d Karaoke-Anything
+  "$SYSTEMROOT/System32/tar.exe" -xf uv-x86_64-pc-windows-msvc.zip -C Karaoke-Anything uv.exe
   rm uv-x86_64-pc-windows-msvc.zip*
 )
 curl -sSfL "https://raw.githubusercontent.com/astral-sh/uv/$UV_VERSION/LICENSE-MIT" -o "$dir/uv-LICENSE.txt"
