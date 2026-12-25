@@ -28,4 +28,4 @@ jobs:
       - run: uv lock --check
       - name: Check JavaScript syntax
         shell: bash
-        run: for f in static/*.js; do node --check --input-type=module < "$f"; done
+        run: for f in static/*.js site/*.js; do node --check --input-type=module < "$f"; done

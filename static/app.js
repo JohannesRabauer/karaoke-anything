@@ -1,5 +1,6 @@
 import { Ears, Party, SCENES } from "./show.js";
 import { Picture, SoundClock } from "./sync.js";
+import { Words } from "./words.js";
 import { uploads } from "./upload.js";
 import { lang, message, t, translatePage } from "./i18n.js";
 
@@ -63,10 +64,10 @@ api("settings").then(s => {
 $("#online input").onchange = e => api("settings", "PUT", { online: e.target.checked }).catch(err => { e.target.checked = !e.target.checked; $("#add-error").textContent = err.message; });
 
 /* ---------- player ---------- */
-const stage = $("#stage"), video = $("#video"), linesBox = $("#lines"), ball = $("#ball");
+const stage = $("#stage"), video = $("#video"), words = new Words({ root: $("#lyrics"), box: $("#lines"), ball: $("#ball"), count: $("#count") });
 const save = (k, v) => localStorage.setItem("karaoke." + k, v);
 const load = (k, d) => localStorage.getItem("karaoke." + k) ?? d;
-let ctx, gains, song = null, buffers = null, sources = [], playing = false, startedAt = 0, position = 0, nudge = 0, view = null, frame, ears, heard, turn = 0;
+let ctx, gains, song = null, buffers = null, sources = [], playing = false, startedAt = 0, position = 0, nudge = 0, frame, ears, heard, turn = 0;
 const party = new Party($("#party")), scene = $("#scene"), pen2d = scene.getContext("2d");
 const usesVideo = () => song?.video && ["video", "dim"].includes(stage.dataset.back);
 
@@ -147,7 +148,7 @@ async function open(id) {
     }));
     if (me !== openId) return;
     buffers = { instrumental: i, vocals: v };
-    prepare();
+    words.set(song.lyrics);
     $("#loading").hidden = true;
     $("#big-play").hidden = false;
     icon(); wake(); tick();
@@ -159,10 +160,10 @@ function close() {
   cancelAnimationFrame(frame);
   if (playing) pause();
   if (!$("#synctest").hidden) check(false);
-  halt(); playing = false; turn++; song = buffers = view = null;
+  halt(); playing = false; turn++; song = buffers = null;
   video.removeAttribute("src"); video.load();
   stage.classList.remove("over"); $("#finale").hidden = true; $("#panel").hidden = true; $("#look").setAttribute("aria-expanded", false);
-  linesBox.replaceChildren(); ball.className = ""; $("#count").className = "";
+  words.clear();
 }
 function route() {
   const id = location.hash.slice(1);
@@ -170,98 +171,12 @@ function route() {
   else { openId++; close(); stage.hidden = true; $("#home").hidden = false; document.title = "Karaoke Anything"; leaveFull(); refresh(); }
 }
 
-/* ---------- lyrics ---------- */
-const LEAD = 4, HOLD = .6, BREAK = 6;
-function prepare() {
-  const ls = song.lyrics.lines;
-  // A line stays up until the next one is about to be sung; in long breaks the screen is cleared.
-  song.show = ls.map((l, i) => {
-    const prev = ls[i - 1], next = ls[i + 1];
-    const gap = prev ? l.start - prev.end : l.start;
-    const from = gap > BREAK ? l.start - LEAD : prev ? Math.max(prev.end, Math.min(prev.end + HOLD, l.start - .25)) : 0;
-    return { from, count: gap > BREAK, until: next && next.start - l.end <= BREAK ? Infinity : l.end + 1.5 };
-  });
-  view = null;
-}
-const PARTS = new Intl.Segmenter();
-function lineNode(l) {
-  const d = el("div", { className: "lyric", lang: song.lyrics.language });
-  l.words.forEach((w, i) => { const s = el("span", { className: "w", textContent: w.t }); s.dataset.t = w.t;
-    s.style.setProperty("--h", (i * 67 + l.n * 40) % 360); s.style.setProperty("--r", `${(i * 37 + l.n * 11) % 9 - 4}deg`);
-    if (stage.dataset.style === "hop") s.replaceChildren(...[...PARTS.segment(w.t)].map(c => {
-      const q = el("span", { className: "ch", textContent: c.segment }); q.at = w.c[c.index] ?? w.s;
-      q.style.setProperty("--h", (i * 67 + c.index * 24) % 360); q.style.setProperty("--r", c.index % 2 ? "9deg" : "-9deg"); return q;
-    }));
-    d.append(i ? " " : "", s); });
-  return d;
-}
-function show(i) {
-  const ls = song.lyrics.lines;
-  linesBox.replaceChildren();
-  view = { i };
-  if (i < 0) return;
-  linesBox.append(lineNode(ls[i]));
-  if (ls[i + 1] && song.show[i].until === Infinity) linesBox.append(lineNode(ls[i + 1]));
-  const pen = document.createElement("canvas").getContext("2d");
-  pen.font = `800 100px Bricolage, system-ui, sans-serif`;
-  view.words = [...linesBox.firstChild.querySelectorAll(".w")].map((node, k) => {
-    const w = ls[i].words[k], full = pen.measureText(w.t).width || 1;
-    const stops = [...w.c.map((t, n) => [t, pen.measureText(w.t.slice(0, n)).width / full]), [w.e, 1]];
-    return { ...w, node, stops, x: node.offsetLeft + node.offsetWidth / 2, y: node.offsetTop + node.offsetHeight * .16 };
-  });
-}
-function progress(w, t) {
-  if (t <= w.s) return 0;
-  if (t >= w.e) return 1;
-  for (let k = 1; k < w.stops.length; k++) {
-    const [t1, p1] = w.stops[k], [t0, p0] = w.stops[k - 1];
-    if (t < t1) return p0 + (p1 - p0) * (t - t0) / (t1 - t0);
-  }
-  return 1;
-}
-function draw(t) {
-  const ls = song.lyrics.lines, sh = song.show;
-  let i = -1;
-  while (i + 1 < ls.length && sh[i + 1].from <= t) i++;
-  if (i >= 0 && t > sh[i].until) i = -1;
-  if (!view || view.i !== i) show(i);
-  const left = i >= 0 && sh[i].count ? ls[i].start - t : 0;
-  $("#count").className = left > 0 ? "show" : "";
-  [...$("#count").children].forEach((d, k) => d.className = left < 3 - k ? "off" : "");
-  if (i < 0) { ball.className = ""; return; }
-  const mode = stage.dataset.style, ws = view.words;
-  for (const w of ws) {
-    const p = mode === "fill" ? progress(w, t) : +(t >= w.s);
-    w.node.style.setProperty("--p", (p * 100).toFixed(1) + "%");
-    w.node.classList.toggle("done", p >= 1);
-    w.node.classList.toggle("on", t >= w.s && t < w.e);
-    if (mode === "hop") for (const q of w.node.children) q.classList.toggle("hit", t >= q.at);
-  }
-  if (mode === "ball") bounce(ws, t);
-}
-function bounce(ws, t) {
-  const size = parseFloat(getComputedStyle($("#lyrics")).fontSize);
-  let k = -1;
-  while (k + 1 < ws.length && ws[k + 1].s <= t) k++;
-  const to = ws[k + 1], from = ws[k];
-  let x, y;
-  if (!to) { x = from.x; y = from.y; }
-  else {
-    const start = from ? from.s : to.s - .6, jump = Math.min(to.s - start, .7), t0 = to.s - jump;
-    const u = clamp((t - t0) / jump, 0, 1), a = from || { x: to.x - size * 1.2, y: to.y };
-    x = a.x + (to.x - a.x) * u;
-    y = a.y + (to.y - a.y) * u - 4 * u * (1 - u) * size * clamp(jump * 1.4, .25, .7);
-  }
-  ball.className = "show";
-  const land = from ? Math.max(0, 1 - (t - from.s) / .13) : 0;      // squash on landing
-  ball.style.transform = `translate(${x}px,${y}px) scale(${1 + .35 * land},${1 - .35 * land})`;
-}
 function tick() {
   if (!song || !buffers) return;
   frame = requestAnimationFrame(tick);
   if (playing) heard.sample();
   const t = now(performance.now() + 12);       // this drawing reaches the screen about one frame from now
-  draw(t - nudge);
+  words.draw(t - nudge, stage.dataset.style);
   perform(t);
   if (document.activeElement !== $("#seek") || !dragging) $("#seek").value = t;
   $("#time").textContent = `${clock(t)} / ${clock(song.duration)}`;
@@ -276,9 +191,9 @@ function perform(t) {
   lastFrame = at;
   const k = Math.min(1, 1600 / stage.clientWidth), W = Math.round(stage.clientWidth * k), H = Math.round(stage.clientHeight * k);
   for (const c of [scene, party.canvas]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  const m = ears.listen(t, dt), i = view?.i ?? -1;
+  const m = ears.listen(t, dt), i = words.line;
   if (i >= 0) m.line = i;
-  if (playing && i > 0 && song.show[i].count && t - nudge > song.lyrics.lines[i].start && cheered !== i) { cheered = i; if (crowd()) party.confetti(90); }
+  if (playing && i > 0 && words.up[i].count && t - nudge > song.lyrics.lines[i].start && cheered !== i) { cheered = i; if (crowd()) party.confetti(90); }
   SCENES[stage.dataset.back]?.(pen2d, W, H, at, dt, m);
   party.frame(at, dt, m, crowd());
 }
@@ -328,7 +243,7 @@ function wake() {
 }
 function choose(group, key, fallback) {
   const set = v => {
-    stage.dataset[key] = v; save(key, v); view = null;
+    stage.dataset[key] = v; save(key, v); words.refresh();
     for (const b of document.querySelectorAll(group + " button")) b.setAttribute("aria-pressed", b.value === v);
   };
   $(group).onclick = e => e.target.value && set(e.target.value);
@@ -397,14 +312,14 @@ $("#back").onclick = () => { location.hash = ""; };
    otherwise by turning the stage itself (iPhone). CSS turns it only while the screen is upright. */
 const upright = matchMedia("(orientation: portrait)"), touch = matchMedia("(pointer: coarse)");
 function leaveFull() {
-  stage.classList.remove("turned"); view = null;
+  stage.classList.remove("turned"); words.refresh();
   if (document.fullscreenElement) document.exitFullscreen();
 }
 async function full() {
   if (document.fullscreenElement || (stage.classList.contains("turned") && upright.matches)) return leaveFull();
   try { await stage.requestFullscreen({ navigationUI: "hide" }); } catch { /* iPhone: no full screen for pages */ }
   if (!touch.matches) return;
-  try { await screen.orientation.lock("landscape"); } catch { stage.classList.add("turned"); view = null; }
+  try { await screen.orientation.lock("landscape"); } catch { stage.classList.add("turned"); words.refresh(); }
 }
 $("#full").onclick = full;
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) leaveFull(); });
@@ -422,14 +337,14 @@ $("#lyrics").onclick = $("#scrim").onclick = scene.onclick = e => {
 };
 // Small screens keep the sliders in the Show panel, so the lyrics have room.
 new ResizeObserver(() => {
-  view = null;
+  words.refresh();
   const small = stage.clientWidth < 760 || stage.clientHeight < 480;
   stage.classList.toggle("small", small);
   if (small && $("#mix").parentNode !== $("#panel")) $("#panel").append($("#mix"), $("#surprise"));
   if (!small && $("#mix").parentNode === $("#panel")) { $("#time").after($("#mix")); $("#look").before($("#surprise")); }
 }).observe(stage);
 new ResizeObserver(([e]) => stage.style.setProperty("--bar", e.target.offsetHeight + 8 + "px")).observe($(".bottom"));
-document.fonts.ready.then(() => view = null);
+document.fonts.ready.then(() => words.refresh());
 addEventListener("keydown", e => {
   if (stage.hidden || $("#editor").open || !buffers || e.ctrlKey || e.metaKey || e.altKey) return;
   const range = e.target.type === "range";
@@ -477,7 +392,7 @@ $("#save").onclick = async () => {
   try {
     // An untouched search result keeps its line times, which help the aligner.
     song.lyrics = await api(`songs/${song.id}/lyrics`, "PUT", picked && picked.text === text ? { lines: picked.lines } : { text });
-    prepare(); editor.close();
+    words.set(song.lyrics); editor.close();
   } catch (e) { $("#edit-error").textContent = e.message; }
   b.disabled = false; b.textContent = t("Save and re-time");
 };

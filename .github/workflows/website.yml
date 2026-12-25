@@ -1,0 +1,31 @@
+name: Website
+on:
+  push:
+    branches: [main]
+    paths: [site/**, static/**, tools/build_site.py, tools/make_demo.py, .github/workflows/website.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv run --no-project --with numpy --with soundfile --with requests --with num2words --with uroman --with imageio-ffmpeg python tools/build_site.py
+      - uses: actions/configure-pages@v6.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5.0.1

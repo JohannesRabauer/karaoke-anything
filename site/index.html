@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Karaoke Anything: sing along to your own music</title>
+<meta name="description" content="Free karaoke app for Windows. Drop in your own song or music video: it takes the singer out, times every letter and puts on a show. Runs on your own PC.">
+<meta name="theme-color" content="#0b2027">
+<meta property="og:title" content="Karaoke Anything">
+<meta property="og:description" content="Drop in a song. Sing it yourself. Free karaoke from your own music files, on your own PC.">
+<meta property="og:image" content="https://johannesrabauer.github.io/karaoke-anything/share.jpg">
+<meta property="og:url" content="https://johannesrabauer.github.io/karaoke-anything/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://johannesrabauer.github.io/karaoke-anything/">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#what">Skip to content</a>
+<header class="head">
+  <a class="name" href="./"><img src="icon.png" alt="" width="40" height="40">Karaoke Anything</a>
+  <nav aria-label="Main"><a href="#what">What it does</a><a href="#party-mode">Party</a><a href="#why">Why</a><a href="https://github.com/JohannesRabauer/karaoke-anything">GitHub</a></nav>
+</header>
+
+<main>
+<section class="hero" aria-label="Live demo">
+  <div class="frame"><div id="stage" class="idle" data-style="fill" data-back="cats" data-crowd="on">
+    <canvas id="scene" role="img" aria-label="Five cats sing on a stage with a red curtain"></canvas>
+    <div id="scrim"></div>
+    <canvas id="party" aria-hidden="true"></canvas>
+    <div id="lyrics"><h1 id="title"><span class="lyric"><span class="w" data-t="Drop">Drop</span> <span class="w" data-t="in">in</span> <span class="w" data-t="a">a</span> <span class="w" data-t="song.">song.</span></span><span class="lyric"><span class="w" data-t="Sing">Sing</span> <span class="w" data-t="it">it</span> <span class="w" data-t="yourself.">yourself.</span></span></h1>
+      <div id="count"><i></i><i></i><i></i></div><div id="lines"></div><b id="ball"></b></div>
+  </div></div>
+  <div class="desk">
+    <div class="pitch">
+      <p>Karaoke Anything takes the singer out of your own music files, times every letter, and puts on a show. Free, on your own PC.</p>
+      <a class="main get" href="https://github.com/JohannesRabauer/karaoke-anything/releases/latest/download/Karaoke-Anything.exe">Download for Windows</a>
+      <small>Windows 10 or 11 with an NVIDIA graphics card</small>
+    </div>
+    <div class="mixer" role="group" aria-label="Try the show">
+      <div class="play"><button id="go" class="big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span>Play the demo</span></button>
+        <label class="fader">The singer <input id="singer" type="range" min="0" max="1" step="0.01" value="1"></label></div>
+      <fieldset id="backs"><legend>Stage</legend><button value="cats" aria-pressed="true">Cat choir</button><button value="disco" aria-pressed="false">Disco</button><button value="comic" aria-pressed="false">Comic</button><button value="space" aria-pressed="false">Space opera</button></fieldset>
+      <fieldset id="styles"><legend>Lyrics</legend><button value="fill" aria-pressed="true">Fill</button><button value="ball" aria-pressed="false">Ball</button><button value="pop" aria-pressed="false">Pop</button><button value="hop" aria-pressed="false">Hop</button><button value="slam" aria-pressed="false">Slam</button></fieldset>
+      <p id="note" role="status">Real app, made-up singer: this 30-second demo is computer-generated.</p>
+    </div>
+  </div>
+</section>
+
+<section id="what" class="split">
+  <h2>One song goes in. A band without a singer comes out.</h2>
+  <div id="lanes">
+    <figure class="lane voice"><figcaption><h3>The singer</h3><p>Taken out by a neural network. Bring the voice back quietly when you need help.</p></figcaption><svg viewBox="0 0 960 120" preserveAspectRatio="none" aria-hidden="true"></svg></figure>
+    <figure class="lane band"><figcaption><h3>The band</h3><p>Everything else stays: drums, guitars, that one weird synthesizer.</p></figcaption><svg viewBox="0 0 960 120" preserveAspectRatio="none" aria-hidden="true"></svg></figure>
+    <figure class="lane text"><figcaption><h3>The words</h3><p>Written down by ear, then timed to the letter. Got the real lyrics? Paste them in and they are timed again in seconds.</p></figcaption><div class="track"><div id="timed" aria-hidden="true"></div></div></figure>
+  </div>
+  <p class="aside">Drawn from the real demo song above. Works with MP3, M4A, FLAC, WAV, MP4, MKV and more. If your file is a music video, it plays behind the lyrics, in sync.</p>
+</section>
+
+<section class="stages" aria-labelledby="stages-title">
+  <h2 id="stages-title">Every song deserves a ridiculous stage.</h2>
+  <div class="wall">
+    <button data-stage="cats" data-look="fill"><img src="cats.webp" alt="Five singing cats in front of a red curtain" loading="lazy" width="960" height="540"><span><b>Cat choir</b> Their mouths follow the singer you took out.</span></button>
+    <button data-stage="disco" data-look="hop"><img src="disco.webp" alt="A mirror ball over a glowing dance floor" loading="lazy" width="960" height="540"><span><b>Disco</b> The floor lights up on the beat.</span></button>
+    <button data-stage="comic" data-look="slam"><img src="comic.webp" alt="Comic rays with a BAM! burst" loading="lazy" width="960" height="540"><span><b>Comic</b> BAM! Every fourth beat hits back.</span></button>
+    <button data-stage="space" data-look="ball"><img src="space.webp" alt="A singing planet with rings among the stars" loading="lazy" width="960" height="540"><span><b>Space opera</b> Starring a planet with a big voice.</span></button>
+  </div>
+</section>
+
+<section id="party-mode" class="party">
+  <canvas id="rain" aria-hidden="true"></canvas>
+  <div class="phone">
+    <h3>What do you want to sing?</h3>
+    <p class="fake">Twinkle, Twinkle, Little Star <span>Sing next</span></p>
+    <p>Go on, throw something on stage:</p>
+    <div id="cheer"><button aria-label="Applause">👏</button><button aria-label="Heart">❤️</button><button aria-label="Fire">🔥</button><button aria-label="Laughing">😂</button><button aria-label="Confetti">🎉</button><button aria-label="Rock on">🤘</button><button aria-label="Cat">🐱</button><button aria-label="Tomato">🍅</button></div>
+  </div>
+  <div class="words">
+    <h2>Your guests get the remote. And the tomatoes.</h2>
+    <p>Show a QR code on the big screen. Everyone on your Wi-Fi scans it to add songs from their phone, choose what is sung next, and cheer. Or not cheer.</p>
+    <p>No app and no account needed. Only your PC can remove songs or change lyrics.</p>
+  </div>
+</section>
+
+<section id="why" class="why">
+  <h2>Why it exists</h2>
+  <div class="story">
+    <p class="lead">Karaoke machines know the hits. The song you really want to sing usually isn't one of them.</p>
+    <p>It's the B-side. The German one nobody abroad knows. The song your friend's band recorded in a garage. If you have the file, you should be able to sing it. So this app makes the karaoke version itself, instead of waiting for someone to sell one.</p>
+    <p>It's also meant to be fun. A plain text on a blue background gets the job done. Five cats get the party going.</p>
+  </div>
+  <ul class="facts">
+    <li><b>Free and open source</b> No ads, no subscription, no account. The code is yours to read and change.</li>
+    <li><b>Your music stays with you</b> Songs are processed on your PC and never uploaded.</li>
+    <li><b>Timed to the letter</b> On clearly sung songs, words typically start within 25 to 45 thousandths of a second of a human's timing.</li>
+    <li><b>English and German</b> The app follows your browser's language. Other song languages should work too.</li>
+  </ul>
+</section>
+
+<section class="ask" aria-labelledby="ask-title">
+  <h2 id="ask-title">Before you clear your throat</h2>
+  <div>
+    <details open><summary>What does my PC need?</summary><p>Windows 10 or 11, about 15 GB of free space and an NVIDIA graphics card with 6 GB of memory. Without one it runs on the processor, which is much slower and not tested.</p></details>
+    <details><summary>How long does it take?</summary><p>The first start downloads about 3 GB, and the first song another 5 GB of AI models. After that, a 4-minute song takes 2 to 3 minutes on a mid-range gaming laptop. Finished songs open right away.</p></details>
+    <details><summary>Why does Windows warn me?</summary><p>The program isn't signed, because certificates cost money and this is free. Windows may show a blue warning. You can read the code on GitHub, and every release is built there in public.</p></details>
+    <details><summary>Which music can I use?</summary><p>Your own files, as long as you are allowed to use them. The app doesn't download music and can't open copy-protected files. Singing in public or sharing the results usually needs a licence.</p></details>
+    <details><summary>Are the lyrics always right?</summary><p>No. By default they are written down by ear, and singers mumble. You can fix or paste them, or turn on looking them up in the LRCLIB community database. Then artist and title are sent there.</p></details>
+    <details><summary>Can I use it for my business?</summary><p>Not as it is. The code is under the MIT licence, but one of the AI models it downloads is for non-commercial use only.</p></details>
+  </div>
+</section>
+
+<section class="last">
+  <h2>“Technically, that was singing.”</h2>
+  <p>One of ten verdicts waiting at the end of your song.</p>
+  <a class="main get" href="https://github.com/JohannesRabauer/karaoke-anything/releases/latest/download/Karaoke-Anything.exe">Download for Windows</a>
+  <a class="plain" href="https://github.com/JohannesRabauer/karaoke-anything">See the code on GitHub</a>
+</section>
+</main>
+
+<footer>
+  <p>Made by <a href="https://github.com/JohannesRabauer">Johannes Rabauer</a>. MIT licence.</p>
+  <p>This page sets no cookies, counts no visitors and loads nothing from other sites. It is hosted on GitHub Pages, where GitHub stores visitors' IP addresses for security. See the <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p>
+</footer>
+<script type="module" src="site.js"></script>
+</body>
+</html>

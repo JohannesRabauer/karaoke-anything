@@ -5,13 +5,15 @@ up letter by letter, and a choir of cats lip-syncs to the voice that was removed
 
 ![A choir of cats, a disco, a comic page and a singing planet perform a song while its lyrics light up](docs/preview.gif)
 
-[**Download for Windows**](https://github.com/JohannesRabauer/karaoke-anything/releases/latest) ·
+[**Download for Windows**](https://github.com/JohannesRabauer/karaoke-anything/releases/latest/download/Karaoke-Anything.exe) ·
+[**Try the show in your browser**](https://johannesrabauer.github.io/karaoke-anything/) ·
 [![CI](https://github.com/JohannesRabauer/karaoke-anything/actions/workflows/ci.yml/badge.svg)](https://github.com/JohannesRabauer/karaoke-anything/actions/workflows/ci.yml)
 
 ## Start singing
 
-1. Download the zip from the [latest release](https://github.com/JohannesRabauer/karaoke-anything/releases/latest) and unpack it.
-2. Double-click `start.bat`. Windows may warn about an unknown publisher, because the file isn't signed.
+1. Download [Karaoke-Anything.exe](https://github.com/JohannesRabauer/karaoke-anything/releases/latest/download/Karaoke-Anything.exe).
+2. Double-click it. Windows may warn about an unknown publisher, because the file isn't signed: choose *More info*,
+   then *Run anyway*.
 3. Your browser opens. Choose your music files or videos, or drag them onto the page.
 
 MP3, M4A, FLAC, WAV, OGG, MP4, MKV, WebM and other common formats work. If the file is a video, it plays behind the
@@ -63,9 +65,9 @@ The app speaks English and German, and follows the language of your browser. To 
 
 ## Party mode
 
-<img src="docs/remote.jpg" alt="Phone page with a link field, the songbook and emoji buttons" width="220" align="right">
+<img src="docs/remote.jpg" alt="Phone page for choosing files, with the songbook and emoji buttons" width="220" align="right">
 
-Start `start-party.bat` instead. The home page then shows a QR code. Guests on your Wi-Fi scan it to add songs from their phones,
+When the app starts, it asks whether phones on your Wi-Fi may join. Answer *Yes*, and the home page shows a QR code. Guests on your Wi-Fi scan it to add songs from their phones,
 choose what is sung next, and throw emojis on stage. They need no app, just a browser. A TV or tablet can open the
 player too, at the same address without `/remote`.
 
@@ -121,14 +123,17 @@ short demo song.
 | `pipeline.py` | the steps from file to finished song |
 | `lyrics.py` | lyrics search and matching |
 | `align.py` | word and letter timing |
-| `static/` | the web pages; `show.js` draws the stages, `sync.js` keeps picture and sound together |
+| `launcher/` | the Windows program, which unpacks and starts all of this |
+| `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
+| `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
 
 Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.0` that matches the version in `pyproject.toml`
-builds the zip, starts it on a clean Windows machine, and publishes the release.
+builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
+builds them on your own PC and needs [Go](https://go.dev).
 
 ## Good to know
 
-- Songs, models and the Python environment are kept in `%USERPROFILE%\.karaoke`. Set `KARAOKE_HOME` to move them.
+- The `.exe` unpacks itself to `%LOCALAPPDATA%\Karaoke Anything`. Songs, models and the Python environment are kept in `%USERPROFILE%\.karaoke`. Set `KARAOKE_HOME` to move them.
   Whisper and the acoustic model are in `%USERPROFILE%\.cache`.
 - Audio is processed on your PC and never leaves it. Only if you turn on the lyrics lookup, or search in *Fix lyrics*,
   artist and title are sent to LRCLIB.
@@ -147,5 +152,5 @@ The code is under the [MIT licence](LICENSE). The parts it downloads on first us
 - **Word timing:** Meta's MMS model, for **non-commercial use only** (CC BY-NC 4.0). So don't use this app commercially
   as it is.
 
-The [Bricolage Grotesque](static/bricolage-OFL.txt) font is under the Open Font License. The Windows zip includes
+The [Bricolage Grotesque](static/bricolage-OFL.txt) font is under the Open Font License. The Windows download includes
 [uv](https://github.com/astral-sh/uv) by Astral, under the MIT licence.
