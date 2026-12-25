@@ -10,10 +10,10 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const stage = $("#stage"), scene = $("#scene"), pen = scene.getContext("2d"), party = new Party($("#party"));
 
 /* The headline is the first line of lyrics. */
-$("#title").replaceChildren(...[...$("#title").children].map(line => {
+$("#title").replaceChildren(...[...$("#title").children].flatMap(line => {
   const d = Object.assign(document.createElement("span"), { className: "lyric" });
   for (const word of t(line.textContent).split(" ")) { const w = Object.assign(document.createElement("span"), { className: "w", textContent: word }); w.dataset.t = word; d.append(d.childNodes.length ? " " : "", w); }
-  return d;
+  return [d, " "];
 }));
 const title = $$("#title .w"), first = $$("#title .lyric:first-child .w").length;
 const sung = title.map((w, i) => [.7 + i * .42 + (i >= first ? .5 : 0), .36]);

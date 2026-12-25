@@ -21,6 +21,13 @@ def _device():
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
+def _cut(e, skip, want):
+    """The `want` frames after the first `skip`. The model returns slightly fewer frames than the sound has,
+    so the last one is repeated, even when a song ends just after a chunk begins."""
+    e = e[min(skip, len(e) - 1):][:want]
+    return np.pad(e, ((0, want - len(e)), (0, 0)), mode="edge")
+
+
 def emissions(wav16k: np.ndarray) -> np.ndarray:
     """Log-probabilities (frames, labels), computed in overlapping chunks to bound GPU memory."""
     import torch
@@ -42,10 +49,7 @@ def emissions(wav16k: np.ndarray) -> np.ndarray:
                 e, _ = _model(x[None].to(dev))
             e = torch.log_softmax(e.float(), -1)[0].cpu().numpy()
             want = int(np.ceil(min(chunk, len(wav16k) - s) / HOP))
-            e = e[(s - a) // HOP:][:want]
-            if len(e) < want:
-                e = np.pad(e, ((0, want - len(e)), (0, 0)), mode="edge")
-            out.append(e)
+            out.append(_cut(e, (s - a) // HOP, want))
     _model.to("cpu")
     if dev == "cuda":
         torch.cuda.empty_cache()

@@ -24,7 +24,17 @@ another 5 GB of AI models. After that, a 4-minute song takes 2 to 3 minutes on a
 songs open right away.
 
 **You need:** Windows 10 or 11, about 15 GB of free disk space, and an NVIDIA graphics card with 6 GB of memory.
-Without one it falls back to the processor, which is much slower and not tested.
+
+**Without an NVIDIA card** it works too, but takes far longer. We measured the same 4-minute song twice on one laptop:
+
+| | RTX 3060 | Processor only (Ryzen 7 5800H) |
+|---|---|---|
+| Remove the voice | 1:11 min | 63 min |
+| Recognise and time the lyrics | 0:49 min | 2:24 min |
+| **Whole song** | **2 min** | **66 min** |
+
+Plan about 6 GB of free memory for it. The processor also uses a smaller speech model, which made about 40% more
+mistakes in that song's lyrics. *Fix lyrics* lets you correct them.
 
 ## The show
 

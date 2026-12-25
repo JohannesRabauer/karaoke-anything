@@ -98,6 +98,13 @@ def test_misleading_hints_are_dropped():
     assert round(got[0]["start"] / align.FRAME) == want[0]
 
 
+@pytest.mark.parametrize("frames, first, last", [(1099, 100, 1098), (150, 100, 149), (100, 99, 99), (99, 98, 98)])
+def test_a_song_may_end_just_after_a_chunk_begins(frames, first, last):
+    want = max(1, frames - 99)
+    e = align._cut(np.arange(frames)[:, None], 100, want)
+    assert (len(e), e[0, 0], e[-1, 0]) == (want, first, last)
+
+
 def test_too_much_text_is_refused():
     with pytest.raises(ValueError):
         align.align(np.zeros((50, 28)), ["far too many words for one second of sound"] * 5)

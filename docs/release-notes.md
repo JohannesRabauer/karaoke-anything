@@ -3,6 +3,7 @@ Windows may warn about an unknown publisher, because the file isn't signed: choo
 The first start downloads about 3 GB of software, and the first song another 5 GB of AI models.
 
 You need Windows 10 or 11, about 15 GB of free disk space and an NVIDIA graphics card with 6 GB of memory.
+It also works without one, but then a 4-minute song takes about an hour instead of 2 to 3 minutes.
 
 For a party, answer *Yes* when it asks about phones: guests scan a QR code to add songs and throw emojis on stage.
 
