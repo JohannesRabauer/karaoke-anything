@@ -91,7 +91,7 @@ When the app starts, it asks whether phones on your Wi-Fi may join. Answer *Yes*
 Guests scan it to pick songs, add their own from their phones, and throw emojis on stage. They need no app, just a browser.
 
 *Sing along on this phone* shows the picture and the lyrics on their phone too, in time with the main screen; the sound
-stays on the main screen. A TV or tablet can open the player too, at the same address without `/remote`.
+stays on the main screen. A TV or tablet can open the player too, at the same address without `/remote`. Browsers from about 2018 on work.
 
 Everybody gets a turn before anybody gets a second one, and votes decide between songs of the same round. Songs can be
 picked while they are still being prepared. Between two songs there is a short break with the applause from the phones,
@@ -156,9 +156,10 @@ short demo song.
 | `beats.py` | finds the beats the crowd waves to |
 | `launcher/` | the Windows program, which unpacks and starts all of this |
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
+| `static/old/` | the same pages converted for older browsers, such as those in TVs. Made by `tools/old/build.cjs`, so run that after a change in `static/` |
 | `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
 
-Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.2` that matches the version in `pyproject.toml`
+Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.3` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
 builds them on your own PC and needs [Go](https://go.dev).
 

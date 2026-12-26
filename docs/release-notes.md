@@ -1,3 +1,7 @@
+**New in 1.2.2**
+
+- **Works in the browsers of older TVs.** On these the songbook used to stay empty. Browsers from about 2018 on now get a converted copy of the app with the same features. Nothing changes for current browsers.
+
 **New in 1.2.1**
 
 - **The video stays in time with the music** on slower phones and tablets. It used to run 2 to 3 seconds behind there.

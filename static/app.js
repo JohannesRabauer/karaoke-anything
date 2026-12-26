@@ -203,6 +203,7 @@ function fetchAhead() {
   const s = nextUp.find(s => s.ready);
   if (!ctx || !s || !song || s.id === song.id || ahead?.id === s.id && ahead.key === s.key) return;
   const get = ahead = sounds(s.id, s.key);
+  if (document.documentElement.classList.contains("old")) return;      // a TV may not have the memory for two unpacked songs
   decoded(get).catch(() => { if (ahead === get) ahead = null; });      // tried again when its turn comes
 }
 
@@ -312,7 +313,7 @@ async function finish() {
   $("#finale").hidden = false; $("#panel").hidden = true; $("#look").setAttribute("aria-expanded", false);
   stage.classList.add("over"); judge();
   for (let i = 0; i < 3; i++) setTimeout(() => party.confetti(200), i * 500);
-  "👏🎉🎤❤️🔥👏🎉".match(/\p{Extended_Pictographic}\uFE0F?/gu).forEach((e, i) => setTimeout(() => party.emoji(e), i * 180));
+  ["👏", "🎉", "🎤", "❤️", "🔥", "👏", "🎉"].forEach((e, i) => setTimeout(() => party.emoji(e), i * 180));
   rest(true); guests();
 }
 /* The break between two songs: applause, and time to hand over the microphone. */
@@ -433,7 +434,7 @@ function check(on) {
       o.start(next); o.stop(next + .07);
     }
     const u = ((heard.heard(performance.now() + 12) % 1) + 1) % 1;
-    dot.style.transform = `translateY(${-4 * u * (1 - u) * 75}cqh)`;
+    dot.style.transform = `translateY(${-3 * u * (1 - u) * $("#court").clientHeight}px)`;
     $("#court").classList.toggle("hit", u < .09);
   };
   run();

@@ -29,3 +29,9 @@ jobs:
       - name: Check JavaScript syntax
         shell: bash
         run: for f in static/*.js site/*.js; do node --check --input-type=module < "$f"; done
+      - name: Check that the copy for old browsers is up to date
+        if: runner.os == 'Linux'
+        run: |
+          npm install --no-save --no-package-lock esbuild@0.28.2
+          node tools/old/build.cjs
+          git diff --exit-code --stat static/old

@@ -6,3 +6,4 @@ _site/
 dist/
 launcher/payload.zip
 launcher/*.syso
+node_modules/

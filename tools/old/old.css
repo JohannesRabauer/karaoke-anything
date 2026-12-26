@@ -1,0 +1,28 @@
+
+/* ---------- only for old browsers: what can't be converted ---------- */
+@media (min-width: 1000px) {
+  #add h1 { font-size: 3rem; }
+  #finale h2 { font-size: 9vh; }
+  #upnext strong { font-size: 5.4vh; }
+  #synctest h2 { font-size: 2rem; }
+  #tapping ol { font-size: 3.4vh; }
+  .nogap .drop > *, .nogap .tools > div > * { margin-bottom: 0 !important; }
+}
+#songs .pic::before { content: ""; display: block; padding-top: 56.25%; }
+#songs .pic img, #songs .pic .nocover { position: absolute; top: 0; left: 0; }
+/* Outlines were drawn over the letters, not behind them. */
+.w, .ch { -webkit-text-stroke: 0; text-shadow: .05em 0 #000, -.05em 0 #000, 0 .05em #000, 0 -.05em #000, .04em .04em #000, -.04em .04em #000, .04em -.04em #000, -.04em -.04em #000, 0 0 .2em #000; }
+.w::after { -webkit-text-stroke: 0; }
+.nogap .brand i { margin-right: .6rem; }
+.nogap .vol input { margin-left: .5rem; }
+.nogap .player #qr { margin-bottom: 1rem; }
+.nogap #panel fieldset { display: block; }
+.nogap #panel fieldset > button { margin: 0 .35rem .35rem 0; }
+.nogap #panel output { display: inline-block; margin-right: .35rem; }
+/* Chrome 79 gets the columns of the cards wrong, so their buttons have fixed places. */
+@media (min-width: 600px) {
+  #songs li { display: block; padding-bottom: 4rem; }
+  #songs li > .pick { position: absolute; left: .7rem; right: 3.6rem; bottom: .7rem; margin: 0; word-break: normal; }
+  #songs li > .pick:last-child { right: .7rem; }
+  #songs li > .drop-it { position: absolute; right: .45rem; bottom: .7rem; margin: 0; }
+}
