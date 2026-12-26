@@ -1,4 +1,13 @@
-**New in 1.1.1:** songs of certain rare lengths no longer fail while their lyrics are being timed.
+**New in 1.2.0**
+
+- **A new look** for PC, tablet and phone. The songbook shows pictures, and upright screens put the video on top and the lyrics below.
+- **Seven languages:** English, Chinese, Hindi, Spanish, Arabic, French and German. Everybody picks their own. Native speakers have not checked the newer ones yet.
+- **Better timing:** the lyrics follow the singer more closely, and the crowd waves to the beat.
+- **A queue for parties:** names, fair turns and votes, a break with applause between songs, and the next song is loaded in advance.
+- **Sing along on your phone**, with picture and lyrics in time with the main screen.
+- **Remote control** for the host's phone.
+- **Change the key** of a song by up to six semitones, skip songs, and tap the timing of a line that is off.
+- **Songbook** with search, sorting and favourites.
 
 **Windows:** download `Karaoke-Anything.exe` below and double-click it. Nothing else needs to be installed.
 Windows may warn about an unknown publisher, because the file isn't signed: choose *More info*, then *Run anyway*.

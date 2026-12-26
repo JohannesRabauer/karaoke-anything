@@ -61,7 +61,15 @@ singer back quietly when you need help, and *Fix lyrics* swaps or edits the text
 | S, L | next stage, next lyric style |
 | X | surprise me |
 | C | confetti |
+| N | skip to the next song |
+| +, − | higher or lower key |
 | F, Esc | full screen, back to the songbook |
+
+**Too high for you?** *Show* → *Key* moves the song up or down by up to six semitones, at the same speed. The song goes
+on in the old key until the new one is ready, which takes 10 to 15 seconds. The app remembers the key for each song.
+
+**A line comes too early or too late?** *Fix lyrics* lists the lines the app is unsure about. Click one, and tap the
+space bar whenever a line begins.
 
 On a phone, the full screen button turns the stage to landscape, on iPhones too. Tap the stage to show or hide the
 controls.
@@ -70,7 +78,9 @@ controls.
 TV or of some Bluetooth speakers. Press *Show*, then *Test* next to *Speaker delay*, and adjust until the beep comes
 when the ball lands. Each device remembers its own setting. *Lyrics timing* shifts only the lyrics, for one song.
 
-The app speaks English and German, and follows the language of your browser. To add another language, translate
+The app speaks English, Chinese, Hindi, Spanish, Arabic, French and German. Each device follows the language of its
+browser, or the one chosen at the top of the page. Native speakers have not checked the newer translations yet, so
+corrections are welcome. To add another language, translate
 [`static/de.json`](static/de.json) and list it in `static/i18n.js`.
 
 ## Party mode
@@ -78,10 +88,18 @@ The app speaks English and German, and follows the language of your browser. To 
 <img src="docs/remote.jpg" alt="Phone page for choosing files, with the songbook and emoji buttons" width="220" align="right">
 
 When the app starts, it asks whether phones on your Wi-Fi may join. Answer *Yes*, and the home page shows a QR code. Guests on your Wi-Fi scan it to add songs from their phones,
-choose what is sung next, and throw emojis on stage. They need no app, just a browser. A TV or tablet can open the
+choose what is sung next, and throw emojis on stage. *Sing along on this phone* shows the picture and the lyrics on
+their phone too, in time with the main screen; the sound stays on the main screen. They need no app, just a browser. A TV or tablet can open the
 player too, at the same address without `/remote`.
 
-Guests can't remove songs or change lyrics. There is no password, so use this on your home network only.
+Everybody gets a turn before anybody gets a second one, and votes decide between songs of the same round. Songs can be
+picked while they are still being prepared. Between two songs there is a short break with the applause from the phones,
+and the next song is already loaded.
+
+*Remote control for me* on the home page shows a second code, for your own phone only. With it you can pause, skip, and
+change the volume and key from the sofa.
+
+Guests can only remove their own picks, and can't change lyrics. There is no password, so use this on your home network only.
 
 **The phone can't connect?** Set your Wi-Fi to *Private network* in the Windows settings, and allow Python when the
 firewall asks. If it doesn't ask, run this in PowerShell as administrator:
@@ -133,11 +151,13 @@ short demo song.
 | `pipeline.py` | the steps from file to finished song |
 | `lyrics.py` | lyrics search and matching |
 | `align.py` | word and letter timing |
+| `turns.py` | who sings what next |
+| `beats.py` | finds the beats the crowd waves to |
 | `launcher/` | the Windows program, which unpacks and starts all of this |
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
 | `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
 
-Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.0` that matches the version in `pyproject.toml`
+Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.1` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
 builds them on your own PC and needs [Go](https://go.dev).
 

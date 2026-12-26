@@ -34,7 +34,7 @@ DEMO = "demo_twinkl"
 
 
 def test_pages(host):
-    for path in ("/", "/remote", "/app.js", "/show.js", "/sync.js", "/upload.js", "/style.css"):
+    for path in ("/", "/remote", "/app.js", "/remote.js", "/watch.js", "/jobs.js", "/songbook.js", "/taps.js", "/remote.css", "/home.css", "/show.js", "/sync.js", "/upload.js", "/style.css"):
         assert host.get(path).status_code == 200
 
 
@@ -75,17 +75,124 @@ def test_online_lyrics_are_off_until_the_host_turns_them_on(guest, host):
     host.put("/api/settings", json={"online": False})
 
 
-def test_guests_can_queue_but_not_remove(guest, host):
+def test_guests_can_queue_but_not_remove(guest, host, app):
+    other = TestClient(app, client=("192.168.0.11", 5000))
     assert guest.post("/api/next", json={"id": DEMO}).json()[0]["id"] == DEMO
     guest.post("/api/next", json={"id": DEMO})
     assert len(guest.get("/api/party").json()["next"]) == 1
-    assert guest.delete(f"/api/next/{DEMO}").status_code == 403
+    assert other.delete(f"/api/next/{DEMO}").status_code == 403
     assert guest.delete(f"/api/songs/{DEMO}").status_code == 403
     assert guest.put(f"/api/songs/{DEMO}/lyrics", json={"text": "x"}).status_code == 403
     assert host.post("/api/next/take").json()["id"] == DEMO
     assert host.post("/api/next/take").json() == {}
 
 
+def test_the_show_reaches_everyone(guest, host):
+    say = lambda who, **d: who.put("/api/show", json={"screen": "tv", "playing": True, "position": 3.5, "at": 100.0, **d})
+    assert say(guest, id=DEMO).json() == {"ok": True}
+    seen = host.get("/api/show").json()
+    assert (seen["id"], seen["position"], seen["at"]) == (DEMO, 3.5, 100.0) and "from" not in seen
+    assert say(guest, id="notinthebox").status_code == 404
+    assert say(guest, id=DEMO, back="<script>").status_code == 422
+    guest.post("/api/next", json={"id": DEMO})
+    assert guest.delete(f"/api/next/{DEMO}").json() == []      # the main screen may skip, even if it isn't this PC
+    assert say(host, id=None, screen="other").json() == {"ok": False}
+    assert say(guest, id=None).json() == {"ok": True} and host.get("/api/show").json()["id"] is None
+    assert abs(host.get("/api/clock").json() - host.get("/api/show").json()["now"]) < 5
+
+
+def test_time_left(app, host, monkeypatch):
+    module, now = sys.modules["app"], sys.modules["app"].time.time()
+    models = sys.modules["pipeline"].MODELS
+    models.mkdir(parents=True, exist_ok=True)
+    (models / "voice.ckpt").touch()
+    monkeypatch.setattr(module, "pace", lambda: {"read": 0, "separate": 20, "listen": 5, "align": 4, "finish": 1})
+    job = lambda stage, age: {"stage": stage, "title": "x", "duration": 120, "error": None, "since": now - age}
+    monkeypatch.setattr(module, "jobs", {"a": job("separate", 10), "b": job("queued", 10), "c": job("separate", 500)})
+    a, b, c = host.get("/api/songs").json()["jobs"]
+    assert abs(a["left"] - 50) <= 1 and abs(a["part"] - 1 / 6) < .02
+    assert abs(b["left"] - 110) <= 1 and b["part"] == 0
+    assert 20 <= c["left"] - b["left"] < 27 and c["part"] < .7
+    monkeypatch.setattr(module, "pace", lambda: None)
+    assert host.get("/api/songs").json()["jobs"][0]["left"] is None
+
+
+def test_older_songs_are_timed_again(app):
+    pipeline = sys.modules["pipeline"]
+    file = pipeline.SONGS / DEMO / "lyrics.json"
+    assert [f.name for f in pipeline.outdated()] == []      # the demo has none of the files this needs
+    for n in ("heard.json", "emissions.npy", "loud.npy"):
+        (file.parent / n).touch()
+    before = file.read_text("utf8")
+    old = {**__import__("json").loads(before), "source": {"kind": "transcribed"}}
+    old.pop("timing", None)
+    write = lambda d: file.write_text(__import__("json").dumps(d), "utf8")
+    write(old)
+    assert [f.name for f in pipeline.outdated()] == [DEMO]
+    write({**old, "source": {"kind": "user"}})
+    assert not list(pipeline.outdated())
+    write({**old, "source": {"kind": "lrclib"}})      # would need the internet, which is switched off
+    assert not list(pipeline.outdated())
+    file.write_text(before, "utf8")
+
+
 def test_reactions(guest):
     assert guest.post("/api/react", json={"emoji": "🔥"}).status_code == 200
     assert guest.post("/api/react", json={"emoji": "<b>"}).status_code == 400
+
+
+def test_names_votes_and_keys_in_the_queue(guest, host, app):
+    module, friend = sys.modules["app"], TestClient(app, client=("192.168.0.10", 5000))
+    module.show.clear()
+    s = guest.post("/api/next", json={"id": DEMO, "singer": "  Anna   Lena "}).json()[0]
+    assert s["singers"] == ["Anna Lena"] and s["mine"] and s["ready"] and s["key"] == 0
+    s = friend.post("/api/next", json={"id": DEMO, "singer": "Ben"}).json()[0]
+    assert s["singers"] == ["Anna Lena", "Ben"] and not s["mine"]
+    assert friend.post(f"/api/next/{DEMO}/vote").json()[0]["votes"] == 1 and friend.post(f"/api/next/{DEMO}/vote").json()[0]["votes"] == 0
+    assert friend.put(f"/api/next/{DEMO}/key", json={"key": 2}).status_code == 403
+    assert guest.put(f"/api/next/{DEMO}/key", json={"key": -2}).json()[0]["key"] == -2
+    assert guest.put(f"/api/next/{DEMO}/key", json={"key": 9}).status_code == 422
+    assert friend.delete(f"/api/next/{DEMO}").status_code == friend.post(f"/api/next/{DEMO}/first").status_code == 403
+    assert guest.delete(f"/api/next/{DEMO}").json() == []      # people may change their mind
+
+
+def test_songs_can_be_picked_while_they_are_prepared(guest, host, monkeypatch):
+    module = sys.modules["app"]
+    monkeypatch.setattr(module, "jobs", {"abcdefghijk": {"stage": "separate", "title": "Soon", "duration": 100, "error": None, "since": 0}})
+    guest.post("/api/next", json={"id": "abcdefghijk"})
+    assert guest.post("/api/next", json={"id": DEMO}).json()[0] | {"title": "Soon", "ready": False} == guest.get("/api/party").json()["next"][0]
+    assert host.post("/api/next/take").json()["id"] == DEMO      # nobody waits for a song that isn't finished
+    assert host.post("/api/next/take").json() == {}
+    assert guest.post("/api/next", json={"id": "nothing_yet"}).status_code == 404
+    module.turns.drop("abcdefghijk")
+
+
+def test_the_hosts_phone(guest, host):
+    assert guest.get("/api/host").status_code == guest.post("/api/control", json={"do": "skip"}).status_code == 403
+    key = {"X-Host": sys.modules["app"].host_key()}
+    assert guest.post("/api/control", json={"do": "skip"}, headers=key).json() == {"ok": True}
+    assert guest.post("/api/control", json={"do": "format"}, headers=key).status_code == 422
+    assert guest.post("/api/control", json={"do": "skip"}, headers={"X-Host": "guess"}).status_code == 403
+    assert guest.get("/api/host", headers=key).status_code == 403      # the key can't be passed on from a phone
+
+
+def test_another_key(host, guest):
+    import soundfile as sf
+    pipeline = sys.modules["pipeline"]
+    pipeline.prepare_tools()
+    got = guest.get(f"/media/{DEMO}/instrumental_-3.flac")
+    folder = pipeline.SONGS / DEMO
+    was, now = sf.read(folder / "instrumental.flac")[0][:, 0], sf.read(folder / "instrumental_-3.flac")[0][:, 0]
+    assert got.status_code == 200 and abs(len(was) - len(now)) < 50
+    top = lambda x: np.argmax(np.abs(np.fft.rfft(x)))
+    low = [top(sf.read(folder / f)[0][:, 0]) for f in ("instrumental.flac", "instrumental_-3.flac")]
+    assert abs(low[1] / low[0] - 2 ** (-3 / 12)) < .02
+    for bad in ("instrumental_-9.flac", "instrumental_+0.flac", "video_+1.flac"):
+        assert guest.get(f"/media/{DEMO}/{bad}").status_code == 404
+    guest.get(f"/media/{DEMO}/instrumental_%2B1.flac"), guest.get(f"/media/{DEMO}/instrumental_%2B2.flac")
+    assert len(list(folder.glob("instrumental_*.flac"))) == 2
+    assert host.put(f"/api/songs/{DEMO}/key", json={"key": -3}).json()["key"] == -3
+    assert host.get(f"/api/songs/{DEMO}").json()["key"] == -3
+    host.post(f"/api/songs/{DEMO}/sung", json={})
+    assert host.get("/api/songs").json()["songs"][0]["sung"] == 1
+    assert guest.post(f"/api/songs/{DEMO}/sung", json={}).status_code == 403

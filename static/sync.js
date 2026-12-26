@@ -22,6 +22,22 @@ export class SoundClock {
   heard(ms = performance.now()) { if (this.offset == null) this.sample(); return ms / 1000 + this.offset - this.extra; }
 }
 
+/** The server's clock, read from another device. The quickest answers tell it best: over Wi-Fi to within a few milliseconds. */
+export class SharedClock {
+  answers = []; offset = 0;
+  async ask(times = 6) {
+    for (let i = 0; i < times; i++) {
+      try {
+        const a = performance.now(), server = await (await fetch("/api/clock", { cache: "no-store" })).json(), b = performance.now();
+        this.answers.push({ trip: b - a, offset: server - (a + b) / 2000 });
+      } catch { break; }
+    }
+    this.answers.splice(0, this.answers.length - 24);      // clocks drift apart, so old answers have to go
+    if (this.answers.length) this.offset = this.answers.reduce((x, y) => y.trip < x.trip ? y : x).offset;
+  }
+  at(ms = performance.now()) { return ms / 1000 + this.offset; }
+}
+
 /** Steers a muted video by its speed, so corrections are invisible. */
 export class Picture {
   constructor(video, soundAt) {
@@ -37,7 +53,8 @@ export class Picture {
   async cue(t) {
     const v = this.video;
     this.errors = []; v.playbackRate = 1; v.pause();
-    const ready = new Promise(r => { v.onseeked = () => v.readyState > 2 ? r() : (v.oncanplay = r); setTimeout(r, 1200); });
+    // A video that has just been given its file reports no seek, so either event may tell that it is ready.
+    const ready = new Promise(r => { v.onseeked = v.oncanplay = () => { if (v.readyState > 2 && !v.seeking) r(); }; setTimeout(r, 1200); });
     v.currentTime = Math.max(0, t - this.late);
     await ready;
     v.onseeked = v.oncanplay = null;

@@ -8,42 +8,54 @@
 <title>Karaoke Anything</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23ffc531'/></svg>">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
+<meta name="theme-color" content="#0b2027">
 </head>
 <body>
-<main id="home">
+<main id="home" class="player">
+  <header id="masthead"><span class="brand"><i></i>Karaoke Anything</span><label id="speak"><span class="long">Language</span> <select aria-label="Language"></select></label></header>
+  <div id="middle">
   <form id="add">
     <h1>Which song do you want to sing?</h1>
     <label class="drop" for="file"><b class="main">Choose files</b><span>or drop music and videos here</span></label>
     <input id="file" type="file" multiple accept="audio/*,video/*,.mkv,.flac,.opus,.wma,.avi">
     <p id="add-error" role="alert"></p>
   </form>
-  <label id="online" hidden><input type="checkbox"> <span>Look up lyrics on LRCLIB. This sends artist and title to a public community database. When off, lyrics are written down by ear.</span></label>
   <ul id="jobs" aria-live="polite"></ul>
-  <section id="join" hidden>
-    <div id="qr"></div>
-    <div><h2>Let your guests join in</h2><p>Scan the code with a phone on the same Wi-Fi to pick songs and throw emojis on stage.</p><a id="join-url"></a></div>
-  </section>
-  <section id="queue" hidden><h2>Up next</h2><ol></ol></section>
   <section id="book" hidden>
     <h2>Songbook</h2>
+    <div class="book-top"><label id="me">Who is singing? <input id="singer" placeholder="Name for the queue"></label></div>
+    <div id="tools" hidden></div>
     <ul id="songs"></ul>
   </section>
+  </div>
+  <div id="side">
+  <section id="queue" class="card" hidden><h2>Up next</h2><ol></ol><button id="start" class="main">Start the first song</button></section>
+  <section id="join" class="card" hidden>
+    <div id="qr"></div>
+    <div><h2>Let your guests join in</h2><p>Scan the code with a phone on the same Wi-Fi to pick songs and throw emojis on stage.</p><a id="join-url"></a><br><button id="host-code" hidden>Remote control for me</button></div>
+  </section>
+  <label id="online" hidden><input type="checkbox"> <span>Look up lyrics on LRCLIB. This sends artist and title to a public community database. When off, lyrics are written down by ear.</span></label>
+  </div>
 </main>
 
-<div id="stage" hidden data-style="fill" data-back="video">
+<div id="stage" dir="ltr" hidden data-style="fill" data-back="video">
   <video id="video" muted playsinline></video>
   <canvas id="scene"></canvas>
   <div id="scrim"></div>
   <canvas id="party"></canvas>
-  <div id="loading"><span></span></div>
+  <div id="loading"><span role="status"></span><progress max="1"></progress></div>
   <div id="lyrics" aria-live="off"><div id="count"><i></i><i></i><i></i></div><div id="lines"></div><b id="ball"></b></div>
   <button id="big-play" aria-label="Play" hidden><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
   <header class="bar top">
     <button id="back">&larr; Songbook</button>
-    <span id="now"></span>
+    <span><b id="now"></b><small id="then"></small></span>
     <button id="fix">Fix lyrics</button>
   </header>
-  <div id="finale" hidden><h2></h2><p></p><div class="actions"><button id="again">Sing it again</button><button id="next" class="main">Songbook</button></div></div>
+  <div id="finale" hidden><h2></h2>
+    <div id="applause" hidden><b></b><progress max="1"></progress></div><p id="verdict"></p>
+    <div id="upnext" hidden><small>Up next</small><strong></strong><span></span></div>
+    <div class="actions"><button id="again">Sing it again</button><button id="wait" hidden>Wait</button><button id="next" class="main">Songbook</button></div></div>
   <section id="panel" aria-label="Show settings" hidden>
     <fieldset id="backs"><legend>Stage</legend>
       <button value="video">Music video</button><button value="dim">Dimmed video</button><button value="cats">Cat choir</button><button value="disco">Disco</button><button value="comic">Comic</button><button value="space">Space opera</button><button value="plain">Plain</button></fieldset>
@@ -51,11 +63,19 @@
       <button value="fill">Fill</button><button value="ball">Ball</button><button value="pop">Pop</button><button value="hop">Hop</button><button value="slam">Slam</button></fieldset>
     <fieldset id="crowds"><legend>Crowd</legend>
       <button value="on">On</button><button value="off">Off</button></fieldset>
+    <fieldset id="key"><legend>Key</legend>
+      <button value="-1" aria-label="Lower">&minus;</button><output>0</output><button value="1" aria-label="Higher">+</button><small role="status"></small></fieldset>
     <fieldset id="nudge"><legend>Lyrics timing</legend>
       <button value="-0.1" aria-label="Lyrics earlier">&minus;</button><output>0.0 s</output><button value="0.1" aria-label="Lyrics later">+</button></fieldset>
     <fieldset id="delay"><legend>Speaker delay</legend>
       <button value="-0.02" aria-label="Less delay">&minus;</button><output>0 ms</output><button value="0.02" aria-label="More delay">+</button><button id="check">Test</button></fieldset>
   </section>
+  <div id="tapping" hidden>
+    <p>Press the space bar, or tap here, exactly when the marked line begins.</p>
+    <ol></ol>
+    <div class="actions"><button id="tap-back">One line back</button><button id="tap-stop">Cancel</button><button id="tap-done" class="main">Save</button></div>
+    <p id="tap-error" role="alert"></p>
+  </div>
   <div id="synctest" hidden>
     <h2>Does the beep come exactly when the ball lands?</h2>
     <div id="court"><b></b><i></i></div>
@@ -66,12 +86,13 @@
     <input id="seek" type="range" min="0" max="100" step="0.1" value="0" aria-label="Position">
     <div class="row">
       <button id="play" aria-label="Play or pause"></button>
+      <button id="skip" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16l11-8zM17 4h3v16h-3z"/></svg><span>Skip</span></button>
       <span id="time">0:00</span>
       <div id="mix"><label class="vol">Music <input id="music" type="range" min="0" max="1" step="0.01"></label>
       <label class="vol">Original voice <input id="voice" type="range" min="0" max="1" step="0.01"></label></div>
       <span class="grow"></span>
       <button id="surprise">Surprise me</button>
-      <button id="look" aria-expanded="false" aria-controls="panel">Show</button>
+      <button id="look" aria-expanded="false" aria-controls="panel" aria-label="Show settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M13 4v6h3V4zM5 14v6h3v-6z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Show</span></button>
       <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     </div>
   </footer>
@@ -81,6 +102,8 @@
   <form method="dialog" id="find">
     <h2>Fix lyrics</h2>
     <p id="source"></p>
+    <div id="doubts" hidden><h3>These lines may be out of time</h3><p>Click one to tap the timing along with the song, from that line on.</p><ul></ul></div>
+    <button type="button" id="tap-all">Tap the timing of the whole song</button>
     <div class="field small"><input id="f-artist" aria-label="Artist" placeholder="Artist"><input id="f-track" aria-label="Song title" placeholder="Song title"><button id="f-go">Search</button></div>
     <ul id="found"></ul>
     <label for="text">Or edit the text yourself, one line per lyric line. The timing is worked out again when you save.</label>

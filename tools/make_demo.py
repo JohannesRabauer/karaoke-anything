@@ -93,7 +93,7 @@ def make():
     meta = {"id": ID, "title": "Twinkle, Twinkle, Little Star", "artist": "Traditional", "track": "Twinkle, Twinkle, Little Star",
             "duration": round(total, 2), "video": None, "cover": False, "added": time.time(), "ready": True}
     lyrics = {"language": "en", "source": {"kind": "user"}, "lines": lines}
-    for name, data in (("heard", heard), ("meta", meta), ("lyrics", lyrics)):
+    for name, data in (("heard", heard), ("meta", meta), ("lyrics", lyrics), ("beats", [b * BEAT for b in range(int(total / BEAT) - 1)])):
         (folder / f"{name}.json").write_text(json.dumps(data), "utf8")
     return folder
 

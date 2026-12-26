@@ -35,7 +35,7 @@ async function load() {
   gain = ctx.createGain(); gain.connect(ctx.destination); level();
   const sound = async n => { const r = await fetch(n + ".flac"); if (!r.ok) throw new Error(n); return ctx.decodeAudioData(await r.arrayBuffer()); };
   [song, ...buffers] = await Promise.all([songData, sound("vocals"), sound("instrumental")]);
-  words.set(song);
+  words.set(song); ears.times = song.beats;
 }
 const level = () => { if (gain) gain.gain.value = +$("#singer").value; };
 function halt() { for (const s of sources) { s.onended = null; s.stop(); } sources = []; }

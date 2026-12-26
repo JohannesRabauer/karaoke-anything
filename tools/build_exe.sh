@@ -9,7 +9,7 @@ dir=dist/Karaoke-Anything
 
 rm -rf dist
 mkdir -p "$dir"
-git archive HEAD -- app.py pipeline.py lyrics.py align.py static pyproject.toml uv.lock start.bat start-party.bat README.md LICENSE | tar -x -C "$dir"
+git archive HEAD -- app.py pipeline.py lyrics.py align.py beats.py turns.py static pyproject.toml uv.lock start.bat start-party.bat README.md LICENSE | tar -x -C "$dir"
 (
   cd dist
   curl -sSfLO "$base/uv-x86_64-pc-windows-msvc.zip"

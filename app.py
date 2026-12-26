@@ -5,11 +5,15 @@ import json
 import logging
 import queue
 import re
+import secrets
 import shutil
 import socket
 import threading
 import time
+from functools import lru_cache
 from hashlib import sha256
+from statistics import median
+from typing import Literal
 from urllib.parse import unquote
 from uuid import uuid4
 
@@ -23,6 +27,7 @@ import align
 import lyrics
 import pipeline
 from pipeline import SONGS, Problem
+from turns import Turns
 
 log = logging.getLogger("karaoke")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -33,13 +38,18 @@ jobs = {}             # song id -> {stage, title, error, since}
 todo = queue.Queue()
 gpu = threading.Lock()
 MAX_WAITING = 20
-party = {"url": None, "qr": None, "next": []}     # address for guests, and songs they picked
+party = {"url": None, "qr": None}     # address for guests
+changed = threading.Event()      # the queue, or a key in it
+turns = Turns()       # the songs that were picked, in the order they will be sung
+show = {"id": None}   # what the main screen is playing, so that phones can follow it
 listeners = set()     # one queue per open page
 EMOJIS = {"👏", "❤️", "🔥", "😂", "🎉", "🤘", "🐱", "🍅"}
 
 
 def tell(**event):
     """Send an event to every open page. Safe to call from any thread."""
+    if event.get("type") == "next":
+        changed.set()
     for loop, q in list(listeners):
         try:
             loop.call_soon_threadsafe(lambda q=q: q.full() or q.put_nowait(event))
@@ -60,7 +70,9 @@ def worker():
             with gpu:
                 pipeline.process(vid, report)
             jobs.pop(vid, None)
+            pace.cache_clear()
             tell(type="songs")
+            tell(type="next")
         except Problem as e:
             job.update(stage="failed", error=str(e))
         except Exception as e:
@@ -72,12 +84,106 @@ def worker():
             pipeline.free_gpu()
             if job["stage"] == "failed":      # don't leave half a song and its large wav files behind
                 shutil.rmtree(SONGS / vid, ignore_errors=True)
+                turns.drop(vid)
+                tell(type="next")
+
+
+# Seconds of work per minute of music on a mid-range graphics card. Songs made on this PC replace them.
+STAGES = {"read": .2, "separate": 16, "listen": 8, "align": 2, "finish": .4}
+
+
+@lru_cache(1)
+def pace():
+    """How fast this PC was with its latest songs, or None as long as nobody can tell."""
+    past = []
+    for p in SONGS.glob("*/meta.json"):
+        try:
+            m = json.loads(p.read_text("utf8"))
+            past.append((m["added"], {k: m["seconds"][k] * 60 / m["duration"] for k in STAGES}))
+        except (OSError, ValueError, KeyError, ZeroDivisionError):
+            continue
+    past = [s for _, s in sorted(past, key=lambda x: x[0])[-5:]]
+    if past:
+        return {k: median(s[k] for s in past) for k in STAGES}
+    return STAGES if shutil.which("nvidia-smi") else None
+
+
+def working():
+    """Every song in the making, with its progress (0 to 1) and the seconds left, waiting time included."""
+    now, wait, out, speed = time.time(), 0, [], pace()
+    fresh = not any(pipeline.MODELS.glob("*.ckpt"))      # the AI models are still to be downloaded
+    for vid, job in list(jobs.items()):
+        d = {"id": vid, "elapsed": now - job["since"], **job, "part": None, "left": None, "setup": fresh}
+        if speed and not fresh and job["stage"] != "failed":
+            need = {k: v * (job["duration"] or 240) / 60 for k, v in speed.items()}
+            names = list(need)
+            at = names.index(job["stage"]) if job["stage"] in names else -1
+            # A stage that takes longer than usual creeps on instead of standing at zero.
+            here = need[names[at]] if at >= 0 else 0
+            rest = max(here - d["elapsed"], here * .15 / (1 + d["elapsed"] / (here + 1))) if at >= 0 else 0
+            left = rest + sum(need[k] for k in names[at + 1:])
+            d["part"] = round(1 - left / sum(need.values()), 3)
+            wait += left
+            d["left"] = round(wait)
+        out.append(d)
+    return out
+
+
+def refresh_library():
+    """Gives songs made by an older version the better lyrics, timing and beats, whenever there is nothing else to do."""
+    for folder in pipeline.outdated():
+        while any(j["stage"] != "failed" for j in list(jobs.values())):
+            time.sleep(5)
+        try:
+            pipeline.make_timing(folder, again=True)
+        except Exception as e:
+            log.warning("could not time %s again: %s", folder.name, e)
+        time.sleep(1)
+    for music in SONGS.glob("*/instrumental.flac"):
+        if not (music.parent / "beats.json").exists():
+            pipeline.find_beats(music.parent, music)
+
+
+@lru_cache(1)
+def host_key():
+    """Turns a phone into the host's remote control. It is part of a link that only this PC shows."""
+    file = pipeline.HOME / "host.key"
+    if not file.exists():
+        file.write_text(secrets.token_urlsafe(16), "utf8")
+    return file.read_text("utf8").strip()
+
+
+def this_pc(request: Request):
+    if request.client.host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Only the PC running the karaoke can do that.")
+
+
+def tune_ahead():
+    """Makes the queued songs in the keys they will be sung in, so that nobody waits for that on stage."""
+    while True:
+        changed.wait()
+        time.sleep(1.5)      # somebody may still be pressing + and -
+        changed.clear()
+        for s in list(turns.songs)[:3]:
+            try:
+                key = waiting(s, "")["key"]
+                if key and is_ready(s["id"]) and not changed.is_set():
+                    for name in ("instrumental", "vocals"):
+                        pipeline.in_key(folder_of(s["id"]), name, key)
+            except Exception as e:      # it is tried again when the song is loaded
+                log.warning("could not change the key of %s: %s", s["id"], e)
 
 
 def host_only(request: Request):
-    """Guests on the network may add and play songs. Removing and rewriting is for this PC."""
-    if request.client.host not in ("127.0.0.1", "::1"):
-        raise HTTPException(403, "Only the PC running the karaoke can do that.")
+    """Guests on the network may add and play songs. Removing and rewriting is for this PC and the host's phone."""
+    if not secrets.compare_digest(request.headers.get("x-host", "").encode(), host_key().encode()):
+        this_pc(request)
+
+
+def stage_only(request: Request):
+    """The screen everyone sings to may do a few things more, wherever it is."""
+    if request.client.host != show.get("from"):
+        host_only(request)
 
 
 def folder_of(vid):
@@ -101,6 +207,14 @@ def problem(_, e):
     return JSONResponse({"detail": str(e)}, 400)
 
 
+@lru_cache(5000)
+def language(file, changed):
+    try:
+        return json.loads(file.read_text("utf8")).get("language")
+    except (OSError, ValueError):
+        return None
+
+
 @app.get("/api/songs")
 def songs():
     out = []
@@ -110,13 +224,14 @@ def songs():
         except (OSError, ValueError):
             continue
         if m.get("ready"):
-            out.append({k: m.get(k) for k in ("id", "title", "artist", "track", "duration", "added", "cover")})
-    now = time.time()
-    working = [{"id": k, "elapsed": now - v["since"], **v} for k, v in list(jobs.items())]
-    return {"songs": sorted(out, key=lambda m: -m["added"]), "jobs": working}
+            file = p.parent / "lyrics.json"
+            out.append({k: m.get(k) for k in ("id", "title", "artist", "track", "duration", "added", "cover")}
+                       | {"sung": pipeline.memory(m["id"]).get("sung", 0), "language": language(file, file.stat().st_mtime if file.exists() else 0)})
+    return {"songs": sorted(out, key=lambda m: -m["added"]), "jobs": working()}
 
 
 def enqueue(vid, meta):
+    jobs.pop(vid, None)      # a second try goes to the end of the line
     jobs[vid] = {"stage": "queued", "title": meta["title"], "duration": meta["duration"], "error": None, "since": time.time()}
     todo.put(vid)
 
@@ -181,13 +296,18 @@ def remove(vid: str):
         jobs.pop(vid)
     if f.is_dir():
         shutil.rmtree(f)
+        pipeline.memory(vid, forget=True)
+    turns.drop(vid)
+    tell(type="next")
     return {"ok": True}
 
 
 @app.get("/api/songs/{vid}")
 def song(vid: str):
     m = meta_of(vid)
-    return {**m, "lyrics": json.loads((folder_of(vid) / "lyrics.json").read_text("utf8"))}
+    beats = folder_of(vid) / "beats.json"
+    return {**m, "key": pipeline.memory(vid).get("key", 0), "lyrics": json.loads((folder_of(vid) / "lyrics.json").read_text("utf8")),
+            "beats": json.loads(beats.read_text("utf8")) if beats.exists() else []}
 
 
 @app.get("/api/songs/{vid}/candidates")
@@ -205,44 +325,157 @@ def candidates(vid: str, artist: str = "", track: str = ""):
 
 
 @app.put("/api/songs/{vid}/lyrics", dependencies=[Depends(host_only)])
-def set_lyrics(vid: str, lines: list[dict] | None = Body(None), text: str | None = Body(None)):
+def set_lyrics(vid: str, lines: list[dict] | None = Body(None), text: str | None = Body(None), tapped: bool = Body(False)):
     meta_of(vid)
     if text is not None:
         lines = lyrics.parse(text[:20000])
     if not lines:
         raise Problem("There are no lyrics in there.")
-    clean = [{"text": str(l["text"])[:300], "start": l.get("start"), "end": l.get("end")} for l in lines[:400]]
+    clean = [{"text": str(l["text"])[:300], "start": l.get("start"), "end": l.get("end"), "tapped": bool(l.get("tapped"))} for l in lines[:400]]
+    if tapped:      # somebody pressed a key whenever a line began
+        if any(not isinstance(l["start"], (int, float)) or not isinstance(l["end"], (int, float)) for l in clean):
+            raise HTTPException(422)
+        return pipeline.tap_timing(folder_of(vid), clean)
     return pipeline.make_timing(folder_of(vid), clean)
 
 
+@app.put("/api/songs/{vid}/key", dependencies=[Depends(stage_only)])
+def set_key(vid: str, key: int = Body(embed=True, ge=-pipeline.KEYS, le=pipeline.KEYS)):
+    """Remembers in which key a song is sung here, in semitones from the original."""
+    meta_of(vid)
+    return pipeline.memory(vid, key=key)
+
+
+@app.post("/api/songs/{vid}/sung", dependencies=[Depends(stage_only)])
+def count_sung(vid: str):
+    meta_of(vid)
+    return pipeline.memory(vid, sung=pipeline.memory(vid).get("sung", 0) + 1)
+
+
+def is_ready(vid):
+    try:
+        return bool(meta_of(vid))
+    except HTTPException:
+        return False
+
+
+def waiting(s, address):
+    """A song in the queue, as the page at `address` may see it."""
+    ready = is_ready(s["id"])
+    m = meta_of(s["id"]) if ready else jobs.get(s["id"], {})
+    return {k: m.get(k) for k in ("title", "artist", "track", "duration")} | {
+        "id": s["id"], "ready": ready, "singers": s["singers"], "votes": len(s["votes"]), "voted": address in s["votes"],
+        "mine": s["address"] == address, "key": pipeline.memory(s["id"]).get("key", 0) if s["key"] is None else s["key"]}
+
+
 @app.get("/api/party")
-def get_party():
-    return party
+def get_party(request: Request):
+    return {**party, "next": [waiting(s, request.client.host) for s in list(turns.songs)]}
+
+
+@app.get("/api/host", dependencies=[Depends(this_pc)])
+def host_link():
+    """The link that makes a phone the remote control. The key stands behind the #, so it is never sent by accident."""
+    if not party["url"]:
+        return {"url": None}
+    import segno
+    url = f"{party['url']}#host={host_key()}"
+    return {"url": url, "qr": segno.make(url).svg_inline(border=1, omitsize=True)}
 
 
 @app.post("/api/next")
-def add_next(id: str = Body(embed=True)):
-    m = meta_of(id)
-    if len(party["next"]) >= MAX_WAITING:
+def add_next(request: Request, id: str = Body(), singer: str = Body("", max_length=60), key: int | None = Body(None, ge=-pipeline.KEYS, le=pipeline.KEYS)):
+    """Songs that are still being prepared can be picked, too."""
+    if jobs.get(id, {}).get("stage", "failed") == "failed":
+        meta_of(id)
+    if len(turns.songs) >= MAX_WAITING and not turns.find(id):
         raise Problem("The list is full. Sing a few songs first.")
-    if all(s["id"] != id for s in party["next"]):
-        party["next"].append({k: m.get(k) for k in ("id", "title", "artist", "track")})
-        tell(type="next")
-    return party["next"]
+    turns.add(id, " ".join(singer.split())[:24], request.client.host, key)
+    tell(type="next")
+    return get_party(request)["next"]
 
 
 @app.post("/api/next/take")
-def take_next():
-    song = party["next"].pop(0) if party["next"] else {}
+def take_next(request: Request):
+    if show.get("from"):      # before the first song, any screen may become the main one
+        stage_only(request)
+    song = turns.take(is_ready)
     tell(type="next")
-    return song
+    return waiting(song, request.client.host) if song else {}
 
 
-@app.delete("/api/next/{vid}", dependencies=[Depends(host_only)])
-def drop_next(vid: str):
-    party["next"][:] = [s for s in party["next"] if s["id"] != vid]
+@app.post("/api/next/{vid}/vote")
+def vote_next(vid: str, request: Request):
+    turns.vote(vid, request.client.host)
     tell(type="next")
-    return party["next"]
+    return get_party(request)["next"]
+
+
+@app.post("/api/next/{vid}/first", dependencies=[Depends(host_only)])
+def first_next(vid: str, request: Request):
+    turns.put_first(vid)
+    tell(type="next")
+    return get_party(request)["next"]
+
+
+def own_pick(vid: str, request: Request):
+    """People may change what they picked themselves. The rest is up to the host and the main screen."""
+    s = turns.find(vid)
+    if not s or s["address"] != request.client.host:
+        stage_only(request)
+
+
+@app.put("/api/next/{vid}/key", dependencies=[Depends(own_pick)])
+def key_next(vid: str, request: Request, key: int = Body(embed=True, ge=-pipeline.KEYS, le=pipeline.KEYS)):
+    s = turns.find(vid)
+    if s:
+        s["key"] = key
+        tell(type="next")
+    return get_party(request)["next"]
+
+
+@app.delete("/api/next/{vid}", dependencies=[Depends(own_pick)])
+def drop_next(vid: str, request: Request):
+    turns.drop(vid)
+    tell(type="next")
+    return get_party(request)["next"]
+
+
+@app.post("/api/control", dependencies=[Depends(host_only)])
+def control(do: Literal["toggle", "skip", "again", "music", "voice", "key", "back", "style"] = Body(), value: float = Body(0, ge=-20, le=20)):
+    """The host's phone presses a button on the main screen."""
+    tell(type="control", do=do, value=value, screen=show.get("screen"))
+    return {"ok": True}
+
+
+@app.get("/api/clock")
+def clock():
+    """Phones compare their clocks with this one."""
+    return time.time()
+
+
+@app.get("/api/show")
+def get_show():
+    return {k: v for k, v in show.items() if k != "from"} | {"now": time.time()}
+
+
+@app.put("/api/show")
+def put_show(request: Request, id: str | None = Body(None), screen: str = Body(max_length=40), playing: bool = Body(False),
+             position: float = Body(0, ge=0, le=7200), at: float = Body(0), nudge: float = Body(0, ge=-10, le=10),
+             back: str = Body("video", pattern="^[a-z]{1,10}$"), style: str = Body("fill", pattern="^[a-z]{1,10}$"),
+             music: float = Body(1, ge=0, le=1), voice: float = Body(0, ge=0, le=1), key: int = Body(0, ge=-12, le=12),
+             singers: list[str] = Body([], max_length=6)):
+    """The main screen says what it plays: `position` seconds of the song were heard at the clock time `at`."""
+    if id is None and show.get("screen") != screen:
+        return {"ok": False}      # another screen has taken over in the meantime
+    if id is not None:
+        meta_of(id)
+    show.clear()
+    show.update(id=id, screen=screen, playing=playing, position=position, at=at, nudge=nudge, back=back, style=style,
+                music=music, voice=voice, key=key, singers=[s[:24] for s in singers])
+    tell(type="show", **show)
+    show["from"] = request.client.host
+    return {"ok": True}
 
 
 @app.post("/api/react")
@@ -273,6 +506,9 @@ async def events():
 @app.get("/media/{vid}/{name}")
 def media(vid: str, name: str):
     p = folder_of(vid) / name
+    other = re.fullmatch(r"(vocals|instrumental)_([+-]\d)\.flac", name)      # the song in another key, made when first asked for
+    if other and is_ready(vid) and 0 < abs(int(other[2])) <= pipeline.KEYS:
+        return FileResponse(pipeline.in_key(p.parent, other[1], int(other[2])), media_type="audio/flac")
     if not re.fullmatch(r"(vocals|instrumental|video|cover)\.\w+", name) or p.suffix not in MEDIA or not p.is_file():
         raise HTTPException(404)
     return FileResponse(p, media_type=MEDIA[p.suffix])
@@ -320,13 +556,15 @@ if __name__ == "__main__":
         except (OSError, ValueError, KeyError):
             log.warning("ignoring %s", src.parent)
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=refresh_library, daemon=True).start()
+    threading.Thread(target=tune_ahead, daemon=True).start()
     if o.open:
         import webbrowser
         threading.Timer(1.5, webbrowser.open, [f"http://localhost:{o.port}"]).start()
     if o.lan:
         import segno
         party["url"] = f"http://{network_address()}:{o.port}/remote"
-        party["qr"] = segno.make(party["url"]).svg_inline(scale=4, border=1)
+        party["qr"] = segno.make(party["url"]).svg_inline(border=1, omitsize=True)
         print(f"Guests on your Wi-Fi can join at {party['url']}")
     print(f"Karaoke is running at http://localhost:{o.port}  (Ctrl+C stops it)", flush=True)
     uvicorn.run(app, host="0.0.0.0" if o.lan else "127.0.0.1", port=o.port, log_level="warning",

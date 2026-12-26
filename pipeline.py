@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 import align
+import beats
 import lyrics
 
 HOME = Path(os.environ.get("KARAOKE_HOME", Path.home() / ".karaoke"))
@@ -22,6 +23,8 @@ WHISPER = os.environ.get("KARAOKE_WHISPER", "large-v3")
 MAX_MINUTES = 15
 MAX_BYTES = 3 * 1024 ** 3
 FITS = -2.5     # letter score above which untested lyrics are believed to belong to a recording
+KEYS = 6        # semitones a song can be moved up or down
+TIMING = 2      # goes up when lyrics are chosen or timed better, so that older songs are timed again
 log = logging.getLogger("karaoke")
 
 
@@ -95,6 +98,50 @@ def settings(**change):
     if change:
         file.write_text(json.dumps(now), "utf8")
     return now
+
+
+_memory = threading.Lock()
+
+
+def memory(vid, forget=False, **change):
+    """What is remembered about a song from one party to the next: how often it was sung, and in which key."""
+    file = HOME / "memory.json"
+    with _memory:
+        try:
+            all_ = json.loads(file.read_text("utf8"))
+        except (OSError, ValueError):
+            all_ = {}
+        if forget:
+            all_.pop(vid, None)
+        elif change:
+            all_[vid] = {**all_.get(vid, {}), **change}
+        if forget or change:
+            tmp = file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(all_), "utf8")
+            tmp.replace(file)
+        return all_.get(vid, {})
+
+
+_keys = {"vocals": threading.Lock(), "instrumental": threading.Lock()}
+
+
+def in_key(folder: Path, name, key):
+    """The path of `name` (vocals or instrumental) moved by `key` semitones, at the same speed."""
+    out = folder / f"{name}_{key:+d}.flac"
+    with _keys[name]:
+        if not out.exists():
+            tmp = folder / f"{name}_key.tmp"
+            keep = ":formant=preserved" if name == "vocals" else ""
+            ffmpeg("-i", folder / f"{name}.flac", "-af", f"rubberband=pitchq=quality:pitch={2 ** (key / 12):.6f}{keep}",
+                   "-sample_fmt", "s16", "-c:a", "flac", "-compression_level", 3, "-f", "flac", tmp)
+            tmp.replace(out)
+            # The two latest keys stay, so that a library of songs doesn't fill the disk.
+            for old in sorted(folder.glob(f"{name}_[+-]*.flac"), key=lambda p: -p.stat().st_mtime)[2:]:
+                try:
+                    old.unlink()
+                except OSError:      # still being played
+                    pass
+    return out
 
 
 def ffmpeg(*args):
@@ -182,8 +229,9 @@ def heard_lines(segs):
     return [{"text": " ".join(w[0] for w in l), "start": l[0][1], "end": l[-1][2]} for l in lines]
 
 
-def make_timing(folder: Path, chosen=None):
-    """Choose lyrics and time them. `chosen` is a list of lines picked or typed by the user."""
+def make_timing(folder: Path, chosen=None, again=False):
+    """Choose lyrics and time them. `chosen` is a list of lines picked or typed by the user.
+    With `again`, a song keeps its published lyrics when none can be found this time, say without a connection."""
     meta = json.loads((folder / "meta.json").read_text("utf8"))
     heard = json.loads((folder / "heard.json").read_text("utf8"))
     logp = np.load(folder / "emissions.npy").astype(np.float32)
@@ -213,20 +261,56 @@ def make_timing(folder: Path, chosen=None):
                 windows = [(l["start"], l["end"]) for l in lines]
     try:      # without any lyrics the song still opens, so that some can be pasted in
         texts = [l["text"] for l in lines]
-        timed = align.align_checked(logp, texts, lang, windows, loud)
+        spots = lambda: lyrics.word_times(lines, words, windows) if source["kind"] != "transcribed" else None
+        agrees = lambda timed: lyrics.agreement(timed, words)
+        timed = align.align_checked(logp, texts, lang, windows, loud, spots(), agrees)
         # Whisper hears line starts up to a second early. Now that the clear lines are timed properly,
         # use them to place the published line times more exactly and go again.
         clear = [l for l in timed if l["score"] > -2.5]
         if source["kind"] != "transcribed" and windows and lines[0]["start"] is not None and len(clear) >= 6:
             windows = lyrics.follow(lines, [l["n"] for l in clear], [l["start"] for l in clear], dur)
-            timed = align.align_checked(logp, texts, lang, windows, loud)
+            timed = align.align_checked(logp, texts, lang, windows, loud, spots(), agrees)
     except ValueError as e:
         raise Problem(str(e))
-    result = {"language": lang, "source": source, "lines": timed}
+    if again and source["kind"] != "lrclib" and json.loads((folder / "lyrics.json").read_text("utf8"))["source"]["kind"] == "lrclib":
+        return None
+    return save_lyrics(folder, {"language": lang, "source": source, "timing": TIMING, "lines": timed})
+
+
+def tap_timing(folder: Path, lines):
+    """Times the lines anew whose start was tapped along with the song. The others stay where they are."""
+    old = json.loads((folder / "lyrics.json").read_text("utf8"))
+    logp, loud = np.load(folder / "emissions.npy").astype(np.float32), np.load(folder / "loud.npy")
+    return save_lyrics(folder, {**old, "source": {"kind": "user"}, "lines": align.tapped(logp, lines, old["language"], loud, old["lines"])})
+
+
+def save_lyrics(folder, result):
     tmp = folder / "lyrics.tmp"
     tmp.write_text(json.dumps(result, ensure_ascii=False), "utf8")
     tmp.replace(folder / "lyrics.json")
     return result
+
+
+def find_beats(folder: Path, music):
+    """The show dances to these. A song without them still works, so nothing here may stop it."""
+    try:
+        times = beats.find(read16k(music))
+    except Exception as e:
+        log.warning("no beats for %s: %s", folder.name, e)
+        times = []
+    (folder / "beats.json").write_text(json.dumps(times), "utf8")
+
+
+def outdated():
+    """Songs whose lyrics were chosen and timed by an older version. Lyrics picked by hand are left alone."""
+    for file in SONGS.glob("*/lyrics.json"):
+        try:
+            d = json.loads(file.read_text("utf8"))
+        except (OSError, ValueError):
+            continue
+        ready = all((file.parent / n).exists() for n in ("heard.json", "emissions.npy", "loud.npy", "instrumental.flac"))
+        if d.get("timing", 1) < TIMING and ready and d["source"]["kind"] != "user" and (settings()["online"] or d["source"]["kind"] != "lrclib"):
+            yield file.parent
 
 
 def process(vid, report=lambda stage: None):
@@ -269,6 +353,7 @@ def process(vid, report=lambda stage: None):
     np.save(folder / "loud.npy", align.loudness(vocals))
     (folder / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), "utf8")
     make_timing(folder)
+    find_beats(folder, folder / "instrumental.wav")
 
     stage("finish")
     for stem in ("vocals", "instrumental"):

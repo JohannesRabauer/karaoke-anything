@@ -154,10 +154,11 @@ def loudness(wav16k):
     return np.convolve(rms, np.ones(3) / 3, "same")
 
 
-def align(logp, lines, lang="en", line_times=None, loud=None, lead=0.0, **kw):
+def align(logp, lines, lang="en", line_times=None, loud=None, lead=0.0, word_times=None, **kw):
     """Time every word of `lines` (list of strings).
 
     line_times  optional [(start, end)] in seconds per line, already shifted to this recording.
+    word_times  optional (start, end) or None for each word of each line, where it was heard.
     Returns [{n (index in `lines`), text, start, end, words: [{t, s, e, c: [per-character start times]}]}] and
     each line gets `score`, the mean log-probability of its letters (0 is perfect).
     """
@@ -165,7 +166,7 @@ def align(logp, lines, lang="en", line_times=None, loud=None, lead=0.0, **kw):
     toks, owner, breaks, win, words = [], [], [], [], []
     for li, line in enumerate(lines):
         start = True
-        for w in line.split():
+        for k, w in enumerate(line.split()):
             wi = len(words)
             words.append({"line": li, "t": w})
             for ci, c in spell(w, lang):
@@ -175,11 +176,10 @@ def align(logp, lines, lang="en", line_times=None, loud=None, lead=0.0, **kw):
                 owner.append((wi, ci))
                 breaks.append(start)
                 start = False
-                if line_times:
-                    win.append(line_times[li])
+                win.append(word_times and word_times[li][k] or line_times and line_times[li] or (0, len(logp) * FRAME))
     if not toks:
         return []
-    window = np.array(win) / FRAME if line_times else None
+    window = np.array(win) / FRAME if line_times or word_times else None
     if len(logp) < len(toks) * 1.2:
         raise ValueError("The lyrics are too long for this recording")
     f, l = viterbi(logp, toks, breaks, window, **kw)
@@ -234,17 +234,70 @@ def _quality(timed):
     return float(np.mean([l["score"] for l in timed])) if timed else -99.0
 
 
-def align_checked(logp, lines, lang, line_times, loud):
+def align_checked(logp, lines, lang, line_times, loud, word_times=None, agrees=lambda timed: 0):
     """Align with the line-time hints, unless they fit the sound clearly worse than no hints.
 
     Hints rescue songs with loud or unclear vocals, but a repeated chorus matched to the wrong
-    place can make them point 15 seconds off. The acoustic score tells the two cases apart.
+    place can make them point 15 seconds off. The acoustic score tells the two cases apart. If that is a close
+    call, `agrees` decides: the share of words that end up where they were heard.
     """
     free = align(logp, lines, lang, None, loud)
-    if not line_times:
+    if not line_times and not word_times:
         return free
-    led = align(logp, lines, lang, line_times, loud)
-    return led if _quality(led) > _quality(free) - 0.2 else free
+    led = align(logp, lines, lang, line_times, loud, word_times=word_times)
+    worse = _quality(free) - _quality(led)
+    return led if worse < 0.2 or worse < 0.5 and agrees(led) > agrees(free) else free
+
+
+def tapped(logp, lines, lang, loud, before, near=0.35):
+    """Times lines by hand: `lines` have a start and an end, and `tapped` if somebody pressed a key when they began.
+
+    A tap says where a line begins, give or take `near` seconds. The sound decides where exactly, and where its words
+    are. Where the sound is no help, the words are spread out evenly. `before` has the lines as they were timed.
+    """
+    was = {(l["text"], round(l["start"], 2)): l for l in before}
+    ends = [l["start"] for l in lines[1:]] + [len(logp) * FRAME]
+    out = []
+    for i, (l, until) in enumerate(zip(lines, ends)):
+        kept = was.get((l["text"], round(l["start"], 2)))
+        if out and l["start"] < out[-1]["start"] + .3:      # a tap went past the beginning of this line
+            kept, l = None, {**l, "start": out[-1]["start"] + .3}
+        if kept and not l["tapped"]:
+            line = {**kept, "words": [dict(w) for w in kept["words"]]}
+            if line["end"] > until > line["start"]:      # the next line now begins earlier
+                k = (until - line["start"]) / (line["end"] - line["start"])
+                squeeze = lambda t: round(line["start"] + (t - line["start"]) * k, 3)
+                line["words"] = [{**w, "s": squeeze(w["s"]), "e": squeeze(w["e"]), "c": [squeeze(c) for c in w["c"]]} for w in line["words"]]
+                line["end"] = squeeze(line["end"])
+        else:
+            line = l["text"].split() and _between(logp, l["text"], lang, loud, l["start"], max(until, l["start"] + .3), near)
+        if line:
+            out.append({**line, "n": i})
+    return out
+
+
+def _between(logp, text, lang, loud, start, until, near):
+    a, b = max(0, int((start - near) / FRAME)), min(len(logp), int((until + near / 2) / FRAME))
+    found = None
+    try:
+        got = align(logp[a:b], [text], lang, None, None if loud is None else loud[a:b], lead=-a * FRAME)
+        found = got[0] if got else None
+    except ValueError:      # too many letters for the time there is
+        pass
+    if found and abs(found["start"] - start) <= near + .05 and found["score"] > -5:
+        end = min(found["end"], until)
+        for w in found["words"]:
+            w["s"], w["e"], w["c"] = min(w["s"], end), min(w["e"], end), [min(c, end) for c in w["c"]]
+        return {**found, "end": end}
+    parts = text.split()
+    letters = sum(len(w) + 1 for w in parts)
+    if not letters:
+        return None
+    each, at, words = min(until - start, letters * .11) / letters, start, []
+    for w in parts:
+        words.append({"t": w, "s": round(at, 3), "e": round(at + len(w) * each, 3), "c": [round(at + k * each, 3) for k in range(len(w))]})
+        at += (len(w) + 1) * each
+    return {"text": text, "start": words[0]["s"], "end": words[-1]["e"], "score": found["score"] if found else -9.0, "words": words, "by_hand": True}
 
 
 def fit(logp, lines, lang="en"):

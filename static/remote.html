@@ -2,64 +2,63 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b2027">
 <title>Karaoke remote</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%23ffc531'/></svg>">
 <link rel="stylesheet" href="style.css">
-<style>
-#home{padding-top:1.5rem;padding-bottom:9rem}
-#add h1{font-size:2rem;margin-bottom:1rem}
-#songs li{gap:.8rem;padding:.6rem 0}#songs div{flex:1;min-width:0}#songs strong{display:block}
-#songs .pick{background:var(--raised);color:var(--text);font-weight:600;flex:none}
-#songs .pick:disabled{color:var(--spot);opacity:1}
-#cheer{position:fixed;inset:auto 0 0;background:var(--raised);display:grid;grid-template-columns:repeat(8,1fr);padding:.5rem .4rem calc(.5rem + env(safe-area-inset-bottom))}
-#cheer button{font-size:clamp(1.5rem,8vw,2.4rem);padding:.4rem 0;touch-action:manipulation}
-#cheer button:active{transform:scale(1.35)}
-</style>
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="remote.css">
 </head>
 <body>
-<main id="home">
+<main id="home" class="guest">
+  <header id="masthead"><span class="brand"><i></i>Karaoke Anything</span><label id="speak"><span class="long">Language</span> <select aria-label="Language"></select></label></header>
+  <div id="side">
+  <section id="live" class="card" hidden>
+    <img alt="" hidden>
+    <div><small id="live-state">On stage now</small><strong id="live-song"></strong><span id="live-artist"></span></div>
+    <button id="along" class="main">Sing along on this phone</button>
+  </section>
+  <p id="turn" role="status" hidden></p>
+  <section id="host" class="card" hidden aria-label="Remote control">
+    <div class="row"><button id="h-again" aria-label="From the beginning"><svg viewBox="0 0 24 24"><path d="M4 4h3v16H4zM20 4v16L9 12z"/></svg></button><button id="h-play" class="main" aria-label="Play or pause"></button><button id="h-skip" aria-label="Skip"><svg viewBox="0 0 24 24"><path d="M5 4v16l11-8zM17 4h3v16h-3z"/></svg></button></div>
+    <div class="row"><span class="key"><b>Key</b> <button value="-1" aria-label="Lower">&minus;</button><output id="h-key">0</output><button value="1" aria-label="Higher">+</button></span><button id="h-back">Next stage</button></div>
+    <label class="vol">Music <input id="h-music" type="range" min="0" max="1" step="0.01" value="1"></label>
+    <label class="vol">Original voice <input id="h-voice" type="range" min="0" max="1" step="0.01" value="0"></label>
+  </section>
+  <label id="me">Your name <input id="singer" autocomplete="nickname" placeholder="So everybody knows whose turn it is"></label>
+  <section id="queue" class="card" hidden><h2>Up next</h2><ol></ol></section>
+  </div>
+  <div id="middle">
   <form id="add">
     <h1>What do you want to sing?</h1>
     <label class="drop" for="file"><b class="main">Choose files</b><span>music or videos from your phone</span></label>
     <input id="file" type="file" multiple accept="audio/*,video/*,.mkv,.flac,.opus,.wma,.avi">
     <p id="add-error" role="alert"></p>
   </form>
-  <p id="status" aria-live="polite"></p>
-  <section><h2>Songbook</h2><ul id="songs"></ul></section>
+  <ul id="jobs" aria-live="off"></ul>
+  <section><h2>Songbook</h2>
+    <div id="tools" hidden></div>
+    <ul id="songs"></ul><p id="none" class="quiet" hidden></p></section>
+  </div>
 </main>
-<div id="cheer" aria-label="Throw something on stage"></div>
-<script type="module">
-import { message, t, translatePage } from "./i18n.js";
-import { uploads } from "./upload.js";
-translatePage();
-const $ = s => document.querySelector(s);
-const el = (tag, p = {}, ...k) => { const e = Object.assign(document.createElement(tag), p); e.append(...k); return e; };
-async function api(path, body) {
-  const r = await fetch("/api/" + path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Error(t("The karaoke PC can't be reached.")); });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof d.detail === "string" ? message(d.detail) : t("Something went wrong."));
-  return d;
-}
-const say = text => { $("#add-error").textContent = text; };
-async function refresh() {
-  try {
-    const [{ songs, jobs }, { next }] = await Promise.all([api("songs"), api("party")]);
-    const busy = jobs.filter(j => j.stage !== "failed").length;
-    $("#status").textContent = busy ? busy === 1 ? t("1 song is being prepared. It takes a few minutes.") : t("{0} songs are being prepared. Each takes a few minutes.", busy) : "";
-    $("#songs").replaceChildren(...songs.map(s => {
-      const at = next.findIndex(n => n.id === s.id);
-      return el("li", {}, el("div", {}, el("strong", { textContent: s.track || s.title }), el("small", { textContent: s.artist || "" })),
-        el("button", { className: "pick", textContent: at < 0 ? t("Sing next") : t("No. {0}", at + 1), disabled: at >= 0, onclick: () => api("next", { id: s.id }).then(refresh, e => say(e.message)) }));
-    }));
-    if (!songs.length) $("#songs").append(el("li", { textContent: t("No songs yet. Add the first one above.") }));
-  } catch (e) { say(e.message); }
-}
-uploads($("#add"), say, refresh);
-$("#cheer").append(...["👏", "❤️", "🔥", "😂", "🎉", "🤘", "🐱", "🍅"].map(x => el("button", { textContent: x, onclick: () => { navigator.vibrate?.(15); api("react", { emoji: x }).catch(e => say(e.message)); } })));
-const news = new EventSource("/api/events");
-news.onmessage = e => JSON.parse(e.data).type !== "react" && refresh();
-news.onopen = refresh;
-refresh();
-</script>
+
+<div id="stage" dir="ltr" hidden data-style="fill" data-back="video">
+  <video id="video" muted playsinline disablepictureinpicture></video>
+  <canvas id="scene"></canvas>
+  <div id="scrim"></div>
+  <canvas id="party"></canvas>
+  <p id="wait">Waiting for the main screen…</p>
+  <div id="lyrics" aria-live="off"><div id="count"><i></i><i></i><i></i></div><div id="lines"></div><b id="ball"></b></div>
+  <header class="bar top">
+    <button id="back">&larr; Songbook</button>
+    <span id="now"></span>
+    <button id="full" aria-label="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </header>
+</div>
+<div id="cheer" role="group" aria-label="Throw something on stage"></div>
+<script type="module" src="remote.js"></script>
 </body>
 </html>

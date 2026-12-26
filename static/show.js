@@ -6,13 +6,43 @@ const mix = (a, b, u) => a + (b - a) * u;
 const hash = n => { const x = sin(n * 127.1 + 11.7) * 43758.5453; return x - floor(x); };
 
 /* ---------- listening ---------- */
-export class Ears {
+/** Follows the beats of a song. `times` are its beats in seconds; without them the show finds its own pace. */
+export class Rhythm {
+  m = { bass: 0, mid: 0, high: 0, voice: 0, pulse: 0, beats: 0, beat: 0, line: 0 };
+  times = [];
+  /** Which beat it is at `t`, with fractions: 7.5 is halfway from beat 7 to beat 8. */
+  at(t) {
+    const b = this.times, n = b.length;
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const k = (lo + hi) >> 1; b[k] <= t ? lo = k : hi = k; }
+    const beat = lo + (t - b[lo]) / (b[hi] - b[lo]);
+    // In very fast songs everybody moves on every second beat. That also keeps the lights well below strobing.
+    return (b[n - 1] - b[0]) / (n - 1) < .37 ? beat / 2 : beat;
+  }
+  step(t, dt) {
+    const m = this.m, was = m.beats;
+    m.pulse = max(0, m.pulse - dt * 3.2);
+    if (this.times.length < 8) return m.beat += dt * 1.9, false;
+    m.beat = this.at(t); m.beats = floor(m.beat);
+    if (m.beats === was + 1) m.pulse = 1;
+    return true;
+  }
+  /** For a phone that shows the song without hearing it: the music is imagined from beats and lyrics. */
+  imagine(t, dt, singing) {
+    const m = this.m;
+    this.step(t, dt);
+    m.bass = .3 + .4 * m.pulse; m.mid = .4; m.high = .3;
+    m.voice = mix(m.voice, singing ? .45 + .35 * abs(sin(t * 8)) : 0, min(1, dt * 18));
+    return m;
+  }
+}
+export class Ears extends Rhythm {
   constructor(ctx) {
+    super();
     this.music = Object.assign(ctx.createAnalyser(), { fftSize: 1024, smoothingTimeConstant: .6 });
     this.voice = Object.assign(ctx.createAnalyser(), { fftSize: 1024, smoothingTimeConstant: .3 });
     this.bins = new Uint8Array(512); this.wave = new Float32Array(1024);
     this.average = .3; this.last = 0;
-    this.m = { bass: 0, mid: 0, high: 0, voice: 0, pulse: 0, beats: 0, line: 0 };
   }
   listen(t, dt) {
     const m = this.m, b = this.bins;
@@ -20,10 +50,9 @@ export class Ears {
     const band = (from, to) => { let s = 0; for (let i = from; i < to; i++) s += b[i]; return s / (to - from) / 255; };
     m.bass = band(1, 5); m.mid = band(8, 60); m.high = band(80, 260);
     this.average = mix(this.average, m.bass, min(1, dt * 1.5));
-    m.pulse = max(0, m.pulse - dt * 3.2);
     if (t < this.last) this.last = 0;
     // At most three pulses a second, so nothing on screen can strobe.
-    if (m.bass > .25 && m.bass > this.average * 1.12 && t - this.last > .34) { m.pulse = 1; m.beats++; this.last = t; }
+    if (!this.step(t, dt) && m.bass > .25 && m.bass > this.average * 1.12 && t - this.last > .34) { m.pulse = 1; m.beats++; this.last = t; }
     this.voice.getFloatTimeDomainData(this.wave);
     let e = 0; for (const x of this.wave) e += x * x;
     const loud = min(1, Math.sqrt(e / this.wave.length) * 7);
@@ -123,7 +152,7 @@ function cats(g, W, H, t, dt, m) {
   const r = min(W * .078, H * .125), gap = min(W * .19, r * 2.6);
   for (const i of [0, 4, 1, 3, 2]) {
     const c = CATS[i], voice = history[min(history.length - 1, floor(c.late / max(dt, .008)))] || 0;
-    const hop = sin(min(1, m.pulse) * Math.PI) * r * .16, sway = .11 * sin(t * 2.1 + c.x * .9);
+    const hop = sin(min(1, m.pulse) * Math.PI) * r * .16, sway = .11 * cos(Math.PI * (m.beat ?? t * .7) + c.x * .35);
     blob(g, W / 2 + c.x * gap, H * .645, r * c.s * 1.1, r * .16, "#0006");
     cat(g, c, W / 2 + c.x * gap, H * .645 - r * c.s * 2.7 - hop, r * c.s, voice, t, sway);
   }
@@ -252,10 +281,10 @@ export class Party {
     g.globalAlpha = 1;
   }
   crowd(g, W, H, t, m) {
-    const n = Math.ceil(W / (H * .085)), r = H * .034;
+    const tall = min(H, W * .75), n = Math.ceil(W / (tall * .085)), r = tall * .034, beat = m.beat ?? t * 1.2;
     for (const [row, col] of [[1, "#15202b"], [0, "#06090d"]]) for (let i = -1; i <= n; i++) {
-      const s = i * 7 + row * 131, x = (i + .5 * row + .3 * hash(s)) * W / n, bob = sin(min(1, m.pulse) * Math.PI) * r * .5 * (.5 + hash(s + 1)), y = H - r * (1.1 + row * 1.5 + .8 * hash(s + 2)) - bob;
-      const wave = sin(t * 2.2 + x / W * 3), up = hash(s + 3);
+      const s = i * 7 + row * 131, x = (i + .5 * row + .3 * hash(s)) * W / n, b = beat - .12 * hash(s + 5), bob = abs(sin(b * Math.PI)) * r * .55 * (.4 + hash(s + 1)), y = H - r * (1.1 + row * 1.5 + .8 * hash(s + 2)) - bob;
+      const c = cos(b * Math.PI), wave = Math.sign(c) * abs(c) ** .7, up = hash(s + 3);      // arms are all the way over on the beat
       g.strokeStyle = g.fillStyle = col; g.lineWidth = r * .5; g.lineCap = "round";
       if (up > .45) for (const k of up > .75 ? [-1, 1] : [1]) {
         const hx = x + k * r * .9 + wave * r * .9, hy = y - r * (2.6 + hash(s + 4));

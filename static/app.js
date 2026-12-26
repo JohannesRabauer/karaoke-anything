@@ -1,14 +1,16 @@
 import { Ears, Party, SCENES } from "./show.js";
-import { Picture, SoundClock } from "./sync.js";
+import { Picture, SharedClock, SoundClock } from "./sync.js";
+import { showJobs } from "./jobs.js";
 import { Words } from "./words.js";
 import { uploads } from "./upload.js";
-import { lang, message, t, translatePage } from "./i18n.js";
+import { Songbook, card, clock, el, entry, iconButton, name, people, singer } from "./songbook.js";
+import { Taps } from "./taps.js";
+import { chooseLanguage, lang, message, t, translatePage } from "./i18n.js";
 
 translatePage();
+chooseLanguage(document.querySelector("#speak select"));
 
 const $ = s => document.querySelector(s);
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 async function api(path, method = "GET", body) {
@@ -22,33 +24,30 @@ async function api(path, method = "GET", body) {
 }
 
 /* ---------- home ---------- */
-// Share of the total time and typical seconds per minute of music, used to estimate progress.
-const STAGES = {
-  queued: ["Waiting for its turn", 0, 0, 1], read: ["Reading the file", 0, .04, 1],
-  separate: ["Taking the voice out", .04, .7, 14], listen: ["Listening to the singing", .7, .88, 6],
-  align: ["Timing every word", .88, .96, 2], finish: ["Finishing up", .96, 1, 2],
-};
 let wanted = null, timer;
+const who = singer($("#singer"));
+const book = new Songbook($("#tools"), songs => {
+  const now = JSON.stringify([songs, nextUp.map(s => [s.id, s.singers]), who()]);
+  if (now === book.drawn) return;
+  book.drawn = now;
+  $("#songs").replaceChildren(...songs.map(s => {
+    const at = nextUp.findIndex(n => n.id === s.id), joins = at >= 0 && who() && !nextUp[at].singers.includes(who());
+    return card(s, "#" + s.id, clock(s.duration), book.star(s),
+      el("button", { className: "pick", textContent: at < 0 ? t("Queue") : joins ? t("Join in") : t("No. {0}", at + 1), disabled: at >= 0 && !joins, onclick: () => api("next", "POST", { id: s.id, singer: who() }).catch(sorry) }),
+      iconButton("remove", t("Remove"), async () => { if (confirm(t("Remove “{0}” from your songbook?", name(s)))) { await api("songs/" + s.id, "DELETE").catch(sorry); refresh(); } }, "drop-it"));
+  }));
+});
+$("#singer").addEventListener("change", () => book.show());
+
+const sorry = e => { $("#add-error").className = ""; $("#add-error").textContent = e.message; };
 
 async function refresh() {
   clearTimeout(timer);
   let d;
   try { d = await api("songs"); } catch (e) { $("#add-error").textContent = e.message; timer = setTimeout(refresh, 4000); return; }
-  $("#jobs").replaceChildren(...d.jobs.map(j => {
-    if (j.stage === "failed") {
-      const li = el("li", { className: "failed" }, el("b", { textContent: j.title }));
-      li.append(el("button", { textContent: t("Dismiss"), onclick: async () => { await api("songs/" + j.id, "DELETE"); refresh(); } }), el("span", { textContent: message(j.error) }));
-      return li;
-    }
-    const [text, a, b, rate] = STAGES[j.stage] || STAGES.queued;
-    const part = 1 - Math.exp(-1.6 * j.elapsed / (rate * (j.duration || 240) / 60 + 3));
-    return el("li", {}, el("b", { textContent: j.title }), el("span", { textContent: t(text) }), el("progress", { max: 1, value: a + (b - a) * part }));
-  }));
+  showJobs($("#jobs"), d.jobs, async id => { await api("songs/" + id, "DELETE").catch(sorry); refresh(); });
   $("#book").hidden = !d.songs.length;
-  $("#songs").replaceChildren(...d.songs.map(s => el("li", {},
-    el("a", { href: "#" + s.id }, s.cover ? el("img", { src: `/media/${s.id}/cover.jpg`, alt: "", loading: "lazy" }) : el("i", { className: "nocover", textContent: "♪" }),
-      el("strong", { textContent: s.track || s.title }), el("small", { textContent: s.artist || "" }), el("time", { textContent: clock(s.duration) })),
-    el("button", { textContent: t("Remove"), onclick: async () => { if (confirm(t("Remove “{0}” from your songbook?", s.track || s.title))) { await api("songs/" + s.id, "DELETE"); refresh(); } } }))));
+  book.set(d.songs);
   if (wanted && d.songs.some(s => s.id === wanted)) { const id = wanted; wanted = null; if (!location.hash) location.hash = id; }
   if (d.jobs.some(j => j.stage !== "failed")) timer = setTimeout(refresh, 1000);
 }
@@ -67,6 +66,7 @@ $("#online input").onchange = e => api("settings", "PUT", { online: e.target.che
 const stage = $("#stage"), video = $("#video"), words = new Words({ root: $("#lyrics"), box: $("#lines"), ball: $("#ball"), count: $("#count") });
 const save = (k, v) => localStorage.setItem("karaoke." + k, v);
 const load = (k, d) => localStorage.getItem("karaoke." + k) ?? d;
+let key = 0, singers = [];      // of the song on stage
 let ctx, gains, song = null, buffers = null, sources = [], playing = false, startedAt = 0, position = 0, nudge = 0, frame, ears, heard, turn = 0;
 const party = new Party($("#party")), scene = $("#scene"), pen2d = scene.getContext("2d");
 const usesVideo = () => song?.video && ["video", "dim"].includes(stage.dataset.back);
@@ -105,63 +105,148 @@ async function play(from = position) {
   heard.reset();
   const at = ctx.currentTime + .08;
   startedAt = at - from;
-  sources = Object.keys(gains).map(k => {
-    const s = ctx.createBufferSource();
-    s.buffer = buffers[k]; s.connect(gains[k]); s.connect(k === "vocals" ? ears.voice : ears.music); s.start(at, from);
-    return s;
-  });
-  sources[0].onended = finish;
+  sound(at);
+  share(true); setTimeout(fetchAhead, 3000);
   // Let the picture roll when the first sound leaves the speakers, not when it is sent there.
   if (usesVideo()) setTimeout(() => me === turn && picture.roll(), Math.max(0, (at - heard.heard()) * 1000 - 30));
 }
+/** Lets the music begin at a moment of the audio clock, where the song will be by then. */
+function sound(at) {
+  sources = Object.keys(gains).map(k => {
+    const s = ctx.createBufferSource();
+    s.buffer = buffers[k]; s.connect(gains[k]); s.connect(k === "vocals" ? ears.voice : ears.music); s.start(at, at - startedAt);
+    return s;
+  });
+  sources[0].onended = finish;
+}
+/* The key. The server makes the song in another key within seconds. Until then it goes on in the old one, and then
+   changes without a break. */
+const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n);
+let keyTimer, keyTurn = 0;
+function showKey(text = "") { $("#key output").textContent = signed(key); $("#key small").textContent = text; }
+function setKey(k) {
+  if (!song || !buffers) return;
+  key = clamp(k, -6, 6); showKey(t("Changing the key…")); share();
+  clearTimeout(keyTimer);
+  const me = ++keyTurn, { id } = song, want = key;
+  keyTimer = setTimeout(async () => {      // several presses in a row are one change
+    try {
+      const next = await decoded(sounds(id, want));
+      if (me !== keyTurn || song?.id !== id) return;
+      buffers = next; song.key = want;
+      if (playing && startedAt !== null && ctx.currentTime + .1 - startedAt < song.duration - .5) {
+        const at = ctx.currentTime + .1;
+        for (const s of sources) { s.onended = null; s.stop(at); }
+        sound(at);
+      }
+      showKey(); api(`songs/${id}/key`, "PUT", { key: want }).catch(() => { });
+    } catch (e) { if (me === keyTurn && song?.id === id) { key = song.key; showKey(e.message); share(); } }
+  }, 500);
+}
+$("#key").onclick = e => e.target.value && e.target.tagName === "BUTTON" && setKey(key + +e.target.value);
 function pause() {
   position = now(); playing = false; turn++;
-  halt(); video.pause(); icon(); wake();
+  halt(); video.pause(); icon(); wake(); share();
 }
 function seek(t) {
   t = clamp(t, 0, song.duration);
-  if (playing) play(t); else { position = t; if (song.video) video.currentTime = Math.max(0, t - picture.late); }
+  if (playing) play(t); else { position = t; if (song.video) video.currentTime = Math.max(0, t - picture.late); share(); }
 }
 const icon = () => { $("#play").innerHTML = `<svg viewBox="0 0 24 24"><path d="${playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4v16l13-8z"}"/></svg>`; };
 
-let openId = 0;
+/* What this screen plays is told to everybody, so that phones can show the same picture at the same moment. */
+const shared = new SharedClock(), screenId = Math.random().toString(36).slice(2);
+let mine = false, elsewhere = 0;      // whether this is the main screen, and until when another one is
+const ready = shared.ask();
+async function share(claim) {
+  await ready;
+  if (claim) mine = true;
+  if (!mine || playing && startedAt === null || song && !buffers) return;      // nothing certain to tell yet
+  const ms = performance.now(), at = playing ? heard.heard(ms) - startedAt : position, on = stage.dataset;
+  api("show", "PUT", { id: song && buffers ? song.id : null, screen: screenId, playing, position: Math.max(0, at), at: shared.at(ms) - Math.min(0, at), nudge, back: on.back, style: on.style, music: +$("#music").value, voice: +$("#voice").value, key, singers }).catch(() => { });
+}
+setInterval(() => { if (song) share(); }, 4000);
+setInterval(() => shared.ask(2), 30000);
+addEventListener("pagehide", () => { if (mine) fetch("/api/show", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: null, screen: screenId }) }); });
+
+/* Loading. The two sound files are big, so say how far they are, and fetch the next song while this one plays. */
+let nextUp = [], ahead = null;
+async function download(url, progress) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(t("The audio of this song is missing. Remove it and add it again."));
+  const total = +r.headers.get("Content-Length"), data = new Uint8Array(total), reader = r.body.getReader();
+  for (let n = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) return data.buffer;
+    data.set(value, n); n += value.length; progress(n, total);
+  }
+}
+function sounds(id, key = 0) {
+  const get = { id, key, parts: {}, tell: () => { } }, end = key ? `_${key > 0 ? "+" : "-"}${Math.abs(key)}.flac` : ".flac";
+  get.files = Promise.all(["instrumental", "vocals"].map(n => download(`/media/${id}/${n}${encodeURIComponent(end)}`, (now, all) => { get.parts[n] = [now, all]; get.tell(); })));
+  get.files.catch(() => { });
+  return get;
+}
+/** The sound, ready to play. Works on it only once. */
+const decoded = get => get.ready ??= get.files.then(async files => { const [instrumental, vocals] = await Promise.all(files.map(f => ctx.decodeAudioData(f))); return { instrumental, vocals }; });
+function loading(text, part) {
+  $("#loading").hidden = text === null; $("#loading span").textContent = text;
+  const bar = $("#loading progress"); bar.hidden = part === null;
+  if (part === undefined) bar.removeAttribute("value"); else if (part !== null) bar.value = part;
+}
+function fetchAhead() {
+  const s = nextUp.find(s => s.ready);
+  if (!ctx || !s || !song || s.id === song.id || ahead?.id === s.id && ahead.key === s.key) return;
+  const get = ahead = sounds(s.id, s.key);
+  decoded(get).catch(() => { if (ahead === get) ahead = null; });      // tried again when its turn comes
+}
+
+let openId = 0, taken = null;      // the queue's word on the song that is opened now
 async function open(id) {
-  const me = ++openId;
-  close();
+  const me = ++openId, begun = performance.now();
+  close(true);
   clearTimeout(timer);
   $("#home").hidden = true; stage.hidden = false;
-  $("#loading").hidden = false; $("#loading span").textContent = t("Loading the song…");
+  $("#now").textContent = ""; loading(t("Loading the song…"));
   $("#big-play").hidden = true;
   try {
     const s = await api("songs/" + id);
     if (me !== openId) return;
-    song = s; position = 0; picture.late = s.late || 0;
-    document.title = $("#now").textContent = [s.artist, s.track].filter(Boolean).join(" – ");
+    song = s; position = 0; key = taken?.id === id ? taken.key : s.key; singers = taken?.id === id ? taken.singers : []; song.key = key; taken = null; showKey(); cheers = { good: 0, bad: 0 }; picture.late = s.late || 0;
+    document.title = [s.artist, s.track].filter(Boolean).join(" – ");
+    $("#now").textContent = [people(singers), document.title].filter(Boolean).join(": ");
     $("#seek").max = s.duration;
     setNudge(+load("nudge." + id, 0));
     if (s.video) video.src = `/media/${id}/${s.video}`; else video.removeAttribute("src");
     audio();
-    const [i, v] = await Promise.all(["instrumental", "vocals"].map(async n => {
-      const r = await fetch(`/media/${id}/${n}.flac`);
-      if (!r.ok) throw new Error(t("The audio of this song is missing. Remove it and add it again."));
-      return ctx.decodeAudioData(await r.arrayBuffer());
-    }));
+    if (key) loading(t("Changing the key…"));
+    const get = ahead?.id === id && ahead.key === key ? ahead : sounds(id, key); ahead = null;
+    (get.tell = () => {
+      const p = Object.values(get.parts); if (me !== openId || p.length < 2) return;
+      const [n, all] = p.reduce(([a, b], [c, d]) => [a + c, b + d]), left = (performance.now() - begun) / 1000 * (all / n - 1);
+      if (n === all) loading(t("Almost there…")); else loading(t("Loading the song: {0} of {1} MB", Math.round(n / 1e6), Math.round(all / 1e6)) + (left > 2 ? " · " + t("{0} s left", Math.round(left)) : ""), n / all);
+    })();
+    const sound = await decoded(get).catch(() => me === openId && decoded(sounds(id, key)));      // one more try, the Wi-Fi may have hiccuped
     if (me !== openId) return;
-    buffers = { instrumental: i, vocals: v };
-    words.set(song.lyrics);
-    $("#loading").hidden = true;
+    buffers = sound;
+    words.set(song.lyrics); ears.times = s.beats || [];
+    loading(null, null);
     $("#big-play").hidden = false;
     icon(); wake(); tick();
     if (!s.lyrics.lines.length) $("#fix").click();
-    else if (navigator.userActivation?.isActive) play(0);
-  } catch (e) { if (me === openId) $("#loading span").textContent = e.message; }
+    else if (ctx.state === "running" || navigator.userActivation?.hasBeenActive) play(0);
+    if (performance.now() > elsewhere) share(true);
+  } catch (e) { if (me === openId) loading(e.message, null); }
 }
-function close() {
+function close(another) {
   cancelAnimationFrame(frame);
   if (playing) pause();
   if (!$("#synctest").hidden) check(false);
+  if (taps.on) taps.stop();
+  rest(false); clearTimeout(keyTimer); keyTurn++;
   halt(); playing = false; turn++; song = buffers = null;
   video.removeAttribute("src"); video.load();
+  if (!another) share();
   stage.classList.remove("over"); $("#finale").hidden = true; $("#panel").hidden = true; $("#look").setAttribute("aria-expanded", false);
   words.clear();
 }
@@ -189,46 +274,109 @@ let lastFrame = 0, cheered = -1;
 function perform(t) {
   const at = performance.now() / 1000, dt = Math.min(.1, at - lastFrame);
   lastFrame = at;
-  const k = Math.min(1, 1600 / stage.clientWidth), W = Math.round(stage.clientWidth * k), H = Math.round(stage.clientHeight * k);
-  for (const c of [scene, party.canvas]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const k = Math.min(1, 1600 / stage.clientWidth);
+  for (const c of [scene, party.canvas]) { const w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
   const m = ears.listen(t, dt), i = words.line;
   if (i >= 0) m.line = i;
   if (playing && i > 0 && words.up[i].count && t - nudge > song.lyrics.lines[i].start && cheered !== i) { cheered = i; if (crowd()) party.confetti(90); }
-  SCENES[stage.dataset.back]?.(pen2d, W, H, at, dt, m);
+  if (scene.width) SCENES[stage.dataset.back]?.(pen2d, scene.width, scene.height, at, dt, m);
   party.frame(at, dt, m, crowd());
 }
 const crowd = () => stage.dataset.crowd === "on";
 const VERDICTS = ["The neighbours have noticed.", "Somewhere, a dog is howling along.", "The shower wants its star back.", "Glass count: three broken. Respect.",
   "Your agent called. Then hung up. Then called again.", "The cats give you five out of five fish.", "That high note is now a protected landmark.", "Technically, that was singing.",
   "The microphone has asked for a day off.", "Louder than the original. That counts."];
+let cheers = { good: 0, bad: 0 }, loudest = 0;      // what the guests threw on stage during this song
+const roar = () => Math.min(1, Math.log2(1 + cheers.good) / 7);      // 127 cheers fill the bar
+function judge() {
+  const { good, bad } = cheers;
+  $("#applause").hidden = !good && !bad;
+  if (!good && !bad) return;
+  $("#applause b").textContent = (good ? "👏 " + good : "") + (bad ? "  🍅 " + bad : "");
+  $("#applause progress").value = roar();
+  $("#verdict").textContent = bad > good ? t("Fresh tomatoes. Somebody is making pasta tonight.") : good > loudest && loudest ? t("The loudest applause tonight!")
+    : good > 60 ? t("The roof is gone. Nobody misses it.") : good > 25 ? t("They want an encore.") : good > 8 ? t("The crowd is on your side.") : t("Polite applause. Your mother clapped twice.");
+}
 async function finish() {
+  if (taps.on) return taps.save();
+  const { id } = song;
   pause(); position = 0;
-  $("#finale h2").textContent = t("What a performance!");
-  $("#finale p").textContent = t(VERDICTS[Math.floor(Math.random() * VERDICTS.length)]);
+  api(`songs/${id}/sung`, "POST", {}).catch(() => { });
+  $("#finale h2").textContent = singers.length ? t("What a performance, {0}!", people(singers)) : t("What a performance!");
+  $("#verdict").textContent = t(VERDICTS[Math.floor(Math.random() * VERDICTS.length)]);
   $("#finale").hidden = false; $("#panel").hidden = true; $("#look").setAttribute("aria-expanded", false);
-  stage.classList.add("over");
+  stage.classList.add("over"); judge();
   for (let i = 0; i < 3; i++) setTimeout(() => party.confetti(200), i * 500);
   "👏🎉🎤❤️🔥👏🎉".match(/\p{Extended_Pictographic}\uFE0F?/gu).forEach((e, i) => setTimeout(() => party.emoji(e), i * 180));
-  const { next } = await api("party").catch(() => ({ next: [] }));
-  $("#next").textContent = next.length ? t("Next: {0}", next[0].track || next[0].title) : t("Songbook");
+  rest(true); guests();
 }
-$("#again").onclick = () => play(0);
-$("#next").onclick = async () => {
-  const { id } = await api("next/take", "POST", {}).catch(() => ({}));
-  if (id === location.hash.slice(1)) play(0); else location.hash = id || "";
-};
+/* The break between two songs: applause, and time to hand over the microphone. */
+const BREAK = 20;
+let resting = null;      // {left: seconds, or null if somebody asked to wait}
+function rest(on) {
+  if (resting) { clearInterval(resting.timer); loudest = Math.max(loudest, cheers.good); }
+  resting = on ? { left: BREAK, timer: setInterval(() => {
+    if (resting.left !== null && nextUp.some(s => s.ready) && --resting.left <= 0) return skip();
+    count();
+  }, 1000) } : null;
+  if (on) count();
+}
+function count() {
+  if (!resting) return;
+  const s = nextUp.find(s => s.ready), first = s || nextUp[0];
+  $("#upnext").hidden = !first; $("#wait").hidden = !s || resting.left === null;
+  $("#next").textContent = s ? t("Start now") : t("Songbook");
+  if (!first) return;
+  $("#upnext strong").textContent = people(first.singers) || name(first);
+  $("#upnext span").textContent = [people(first.singers) && name(first), !s ? t("still being prepared") : resting.left === null ? "" : t("starts in {0} s", resting.left)].filter(Boolean).join(" · ");
+}
+$("#wait").onclick = () => { resting.left = null; count(); };
+$("#again").onclick = () => { rest(false); cheers = { good: 0, bad: 0 }; play(0); };
+async function skip() {
+  rest(false);
+  const next = await api("next/take", "POST", {}).catch(() => ({}));
+  taken = next.id ? next : null;
+  if (next.id && next.id === location.hash.slice(1)) open(next.id); else location.hash = next.id || "";
+}
+$("#next").onclick = $("#skip").onclick = skip;
 async function guests() {
   const p = await api("party").catch(() => null);
   if (!p) return;
   $("#join").hidden = !p.url;
-  if (p.url) { $("#qr").innerHTML = p.qr; $("#join-url").textContent = $("#join-url").href = p.url; }
+  if (p.url && !$("#qr").dataset.host) { $("#qr").innerHTML = p.qr; $("#join-url").textContent = $("#join-url").href = p.url; }
+  const first = p.next.find(s => s.ready), line = first ? t("Next: {0}", entry(first)) : "";
+  if (p.next.length > nextUp.length && !stage.hidden) wake();      // somebody picked a song: let it be seen
+  nextUp = p.next; fetchAhead(); count();
+  $("#then").textContent = line; $("#skip").title = line || t("Songbook");
   $("#queue").hidden = !p.next.length;
-  $("#queue ol").replaceChildren(...p.next.map(s => el("li", {}, `${s.track || s.title} `, el("button", { textContent: t("Skip"), onclick: () => api("next/" + s.id, "DELETE") }))));
+  $("#queue ol").replaceChildren(...p.next.map((s, i) => el("li", {}, el("div", {}, el("strong", { textContent: name(s) }),
+    el("small", { textContent: [people(s.singers), s.votes ? "👍 " + s.votes : "", s.ready ? "" : t("still being prepared")].filter(Boolean).join(" · ") })),
+    i ? iconButton("top", t("Move to the top"), () => api(`next/${s.id}/first`, "POST", {}).catch(sorry)) : el("span"),
+    iconButton("remove", t("Remove"), () => api("next/" + s.id, "DELETE").catch(sorry)))));
+  $("#start").hidden = !first;
+  if (stage.hidden) book.show();
 }
+$("#start").onclick = () => { audio(); ctx.resume(); skip(); };
+/* The host's phone. Its code is only shown on request, since it lets a phone pause, skip and remove. */
+if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) $("#host-code").hidden = false;
+$("#host-code").onclick = async () => {
+  const box = $("#qr"), on = !box.dataset.host;
+  if (on) { const h = await api("host").catch(sorry); if (!h?.url) return; box.dataset.host = 1; box.innerHTML = h.qr; $("#join-url").textContent = t("Only for the host's phone"); $("#join-url").removeAttribute("href"); }
+  else { delete box.dataset.host; guests(); }
+  $("#host-code").textContent = on ? t("Show the guests' code again") : t("Remote control for me");
+};
+const slide = (id, v) => { const e = $("#" + id); e.value = clamp(v, 0, 1); e.oninput({ target: e }); share(); };
+const COMMANDS = {
+  toggle: () => !buffers || resting && nextUp.some(s => s.ready) ? skip() : toggle(), skip, again: () => $("#finale").hidden ? seek(0) : $("#again").onclick(),
+  music: v => slide("music", v), voice: v => slide("voice", v), key: v => setKey(key + v), back: () => pressNext("#backs"), style: () => pressNext("#styles"),
+};
+const host = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);      // until something was played, commands go to the PC itself
 const news = new EventSource("/api/events");
 news.onmessage = e => {
   const d = JSON.parse(e.data);
-  if (d.type === "react" && !stage.hidden) party.emoji(d.emoji);
+  if (d.type === "react" && !stage.hidden) { party.emoji(d.emoji); cheers[d.emoji === "🍅" ? "bad" : "good"]++; if (resting) judge(); }
+  if (d.type === "control" && (d.screen ? d.screen === screenId : host) && !taps.on) { COMMANDS[d.do]?.(d.value); wake(); }
+  if (d.type === "show" && d.screen !== screenId) { if (d.playing) mine = false; elsewhere = d.id && d.playing ? performance.now() + 15000 : 0; }
   if (d.type === "next") guests();
   if (d.type === "songs" && stage.hidden) refresh();
 };
@@ -243,7 +391,7 @@ function wake() {
 }
 function choose(group, key, fallback) {
   const set = v => {
-    stage.dataset[key] = v; save(key, v); words.refresh();
+    stage.dataset[key] = v; save(key, v); words.refresh(); if (song) share();
     for (const b of document.querySelectorAll(group + " button")) b.setAttribute("aria-pressed", b.value === v);
   };
   $(group).onclick = e => e.target.value && set(e.target.value);
@@ -252,7 +400,7 @@ function choose(group, key, fallback) {
 function setNudge(v) {
   nudge = Math.round(v * 10) / 10;
   $("#nudge output").textContent = `${nudge > 0 ? "+" : ""}${nudge.toLocaleString(lang, { minimumFractionDigits: 1 })} s`;
-  if (song) save("nudge." + song.id, nudge);
+  if (song) { save("nudge." + song.id, nudge); share(); }
 }
 function setDelay(v) {
   v = clamp(Math.round(v * 100) / 100, -.3, 1);
@@ -338,15 +486,16 @@ $("#lyrics").onclick = $("#scrim").onclick = scene.onclick = e => {
 // Small screens keep the sliders in the Show panel, so the lyrics have room.
 new ResizeObserver(() => {
   words.refresh();
-  const small = stage.clientWidth < 760 || stage.clientHeight < 480;
+  const small = stage.clientWidth < 900 || stage.clientHeight < 480;
   stage.classList.toggle("small", small);
-  if (small && $("#mix").parentNode !== $("#panel")) $("#panel").append($("#mix"), $("#surprise"));
-  if (!small && $("#mix").parentNode === $("#panel")) { $("#time").after($("#mix")); $("#look").before($("#surprise")); }
+  if (small && $("#mix").parentNode !== $("#panel")) $("#panel").append($("#mix"), $("#surprise"), $("#fix"));
+  if (!small && $("#mix").parentNode === $("#panel")) { $("#time").after($("#mix")); $("#look").before($("#surprise")); $(".top").append($("#fix")); }
 }).observe(stage);
 new ResizeObserver(([e]) => stage.style.setProperty("--bar", e.target.offsetHeight + 8 + "px")).observe($(".bottom"));
 document.fonts.ready.then(() => words.refresh());
 addEventListener("keydown", e => {
   if (stage.hidden || $("#editor").open || !buffers || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (taps.on) return taps.key(e);
   const range = e.target.type === "range";
   if (e.key === " " && e.target.tagName !== "BUTTON") toggle();
   else if (e.key === "ArrowLeft" && !range) seek(now() - 5);
@@ -356,10 +505,23 @@ addEventListener("keydown", e => {
   else if (e.key === "l") pressNext("#styles");
   else if (e.key === "x") surprise();
   else if (e.key === "c") party.confetti();
+  else if (e.key === "n") skip();
+  else if (e.key === "+") setKey(key + 1);
+  else if (e.key === "-") setKey(key - 1);
   else if (e.key === "Escape") location.hash = "";
   else return;
   e.preventDefault(); wake();
 });
+
+/* ---------- tapping the timing ---------- */
+const taps = new Taps($("#tapping"), {
+  time: () => now() - nudge, start: at => { $("#panel").hidden = true; play(Math.max(0, at + nudge)); stage.classList.add("over"); },
+  end: () => { stage.classList.remove("over"); if (playing) pause(); },
+  save: async lines => { song.lyrics = await api(`songs/${song.id}/lyrics`, "PUT", { lines, tapped: true }); words.set(song.lyrics); },
+});
+const DOUBT = -5;      // lines whose letters were hardly heard where they were put
+function tapFrom(i) { editor.close(); taps.begin(song.lyrics.lines, i); }
+$("#tap-all").onclick = () => tapFrom(0);
 
 /* ---------- lyrics editor ---------- */
 const editor = $("#editor");
@@ -382,6 +544,9 @@ $("#fix").onclick = () => {
   $("#f-artist").value = song.artist || ""; $("#f-track").value = song.track || "";
   $("#text").value = song.lyrics.lines.map(l => l.text).join("\n");
   $("#edit-error").textContent = ""; picked = null;
+  const doubts = song.lyrics.lines.map((l, i) => [l, i]).filter(([l]) => l.score < DOUBT && !l.by_hand);
+  $("#doubts").hidden = !doubts.length; $("#tap-all").hidden = !song.lyrics.lines.length;
+  $("#doubts ul").replaceChildren(...doubts.map(([l, i]) => el("li", {}, el("button", { type: "button", onclick: () => tapFrom(i) }, el("time", { textContent: clock(l.start) }), el("span", { textContent: l.text })))));
   $("#found").replaceChildren(); editor.showModal(); if ($("#online input").checked) search();
 };
 $("#find").onsubmit = e => { e.preventDefault(); search(); };

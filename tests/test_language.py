@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).parent.parent
 STATIC = ROOT / "static"
 GERMAN = json.loads((STATIC / "de.json").read_text("utf8"))
-IGNORE = {"−", "+", "0:00", "0.0 s", "0 ms", "Karaoke Anything"}
+IGNORE = {"−", "+", "0", "0:00", "0.0 s", "0 ms", "Karaoke Anything"}
 
 
 class Texts(HTMLParser):
@@ -33,14 +33,16 @@ def test_pages(page):
     assert len(p.found) > 5 and p.found - IGNORE - set(GERMAN) == set()
 
 
-@pytest.mark.parametrize("page", ["app.js", "remote.html", "upload.js"])
+@pytest.mark.parametrize("page", ["app.js", "remote.js", "upload.js", "jobs.js", "songbook.js"])
 def test_scripts(page):
     code = (STATIC / page).read_text("utf8")
     texts = set(re.findall(r'\bt\("(.+?)"[,)]', code))
     if page == "app.js":
-        texts |= set(re.findall(r': \["(.+?)", ', code.split("STAGES = {")[1].split("};")[0]))
         texts |= set(re.findall(r'"(.+?)"', code.split("VERDICTS = [")[1].split("];")[0]))
         assert len(texts) > 30
+    if page == "jobs.js":
+        texts |= set(re.findall(r': "(.+?)"', code.split("STAGES = {")[1].split("};")[0]))
+        assert len(texts) > 8
     assert texts and texts - set(GERMAN) == set()
 
 
@@ -53,6 +55,12 @@ def test_server_messages(file):
     assert texts and texts - set(GERMAN) == set()
 
 
-def test_placeholders_survive():
-    for english, german in GERMAN.items():
-        assert sorted(re.findall(r"\{\d\}", english)) == sorted(re.findall(r"\{\d\}", german)), english
+LANGUAGES = json.loads("[" + re.search(r"const LANGUAGES = \[(.*?)\]", (STATIC / "i18n.js").read_text("utf8"))[1] + "]")
+
+
+@pytest.mark.parametrize("code", LANGUAGES[1:])
+def test_every_language_is_complete(code):
+    texts = json.loads((STATIC / f"{code}.json").read_text("utf8"))
+    assert set(texts) == set(GERMAN) and all(texts.values())
+    for english, other in texts.items():
+        assert sorted(re.findall(r"\{\d\}", english)) == sorted(re.findall(r"\{\d\}", other)), english

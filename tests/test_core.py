@@ -6,7 +6,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import align
+import beats
 import lyrics
+from turns import Turns
 import pipeline
 
 
@@ -62,6 +64,47 @@ def test_parse_lrc():
     assert [(l["text"], l["start"], l["end"]) for l in lines] == [("first line", 2.5, 5.0), ("again", 9.0, 20.0), ("again", 20.0, 26.0)]
 
 
+def test_beats_of_a_drum():
+    rng, wav = np.random.default_rng(1), np.zeros(20 * 16000, np.float32)
+    for i in range(38):      # 120 a minute, starting after one second
+        at = int((1 + i * .5) * 16000)
+        wav[at:at + 1600] += rng.standard_normal(1600) * np.exp(-np.arange(1600) / 300) * .3
+    found = np.array(beats.find(wav))
+    assert len(found) >= 36 and np.abs((found - 1 + .25) % .5 - .25).max() < .03
+    assert beats.find(np.zeros(20 * 16000, np.float32)) == [] == beats.find(wav[:1000])
+
+
+def said(text, start=0.0):
+    return [(w, start + i * .5, start + i * .5 + .4) for i, w in enumerate(text.split())]
+
+
+def test_a_repeated_chorus_does_not_hide_the_right_lyrics():
+    chorus = "sing it loud sing it long sing it all night"
+    right = [{"text": t} for t in ("morning comes too early", chorus, "coffee never helps me", chorus, "evening is my friend", chorus)]
+    remix = [{"text": t} for t in (chorus, chorus, chorus, "hands up")]
+    heard = said("morning comes so early") + said(chorus, 10) + said("coffee never help me", 20) + said(chorus, 30) \
+        + said("evening is my friend", 40) + said(chorus, 50)
+    assert lyrics.match(right, heard)[0] > .9 > lyrics.match(remix, heard)[0]
+    assert [h[0][1] for h in lyrics.match(right, heard)[1]] == [0, 10, 20, 30, 40, 50]
+
+
+def test_words_are_only_trusted_where_their_line_is():
+    lines, heard = [{"text": "I want to dance, now"}, {"text": "you know"}], said("I want to dance now", 8) + said("you know", 11)
+    assert lyrics.word_times(lines, heard)[0][3] == (9.5, 9.9)
+    assert lyrics.word_times(lines, heard, [(30, 33), (33, 35)]) == [[None] * 5, [None] * 2]
+
+
+def test_waiting_when_the_lyrics_site_is_busy(monkeypatch):
+    class Reply:
+        def __init__(self, code): self.status_code, self.headers = code, {"Retry-After": "1"}
+        def raise_for_status(self): pass
+        def json(self): return [{"id": 1, "artistName": "A", "trackName": "B", "plainLyrics": "la la la"}]
+    asked, slept = [], []
+    monkeypatch.setattr(lyrics.requests, "get", lambda *a, **k: asked.append(1) or Reply(429 if len(asked) < 4 else 200))
+    monkeypatch.setattr(lyrics.time, "sleep", slept.append)
+    assert len(lyrics.search("A", "B")) == 1 and slept
+
+
 def test_follow_handles_an_extra_scene():
     lines = [{"text": "x", "start": 10.0 * i, "end": 10.0 * i + 5} for i in range(20)]
     times = [l["start"] + (8 if i < 10 else 30) for i, l in enumerate(lines)]
@@ -108,3 +151,33 @@ def test_a_song_may_end_just_after_a_chunk_begins(frames, first, last):
 def test_too_much_text_is_refused():
     with pytest.raises(ValueError):
         align.align(np.zeros((50, 28)), ["far too many words for one second of sound"] * 5)
+
+
+def test_everybody_gets_a_turn():
+    q = Turns()
+    for id, singer in (("a1", "Anna"), ("a2", "Anna"), ("a3", "anna"), ("b1", "Ben"), ("c1", "")):
+        q.add(id, singer, "phone " + id)
+    assert [s["id"] for s in q.songs] == ["a1", "b1", "c1", "a2", "a3"]
+    q.vote("c1", "x"), q.vote("a3", "x")      # votes move a song within its round only
+    assert [s["id"] for s in q.songs] == ["c1", "a1", "b1", "a2", "a3"]
+    q.put_first("a3")
+    assert [q.take(lambda id: id != "c1")["id"] for _ in range(3)] == ["a3", "a1", "b1"]
+    q.add("b2", "Ben", "x"), q.add("d1", "Dana", "x")      # somebody new doesn't have to wait behind second songs
+    assert [s["id"] for s in q.songs] == ["c1", "d1", "a2", "b2"]
+    assert q.take(lambda id: False) is None and len(q.songs) == 4
+
+
+def test_tapped_lines():
+    texts = ["Hello world", "hello again", "bright new day"]
+    logp, want = sung(texts, "en")
+    right = align.align(logp, texts, "en")
+    wrong = [{**l, "start": l["start"] + 5, "end": l["end"] + 5} if i == 1 else l for i, l in enumerate(right)]
+    tap = lambda i, by: [{"text": l["text"], "start": l["start"] + (by if k == i else 0), "end": l["end"], "tapped": k == i} for k, l in enumerate(right)]
+    got = align.tapped(logp, tap(1, .2), "en", np.ones(4000), wrong)
+    assert [w["s"] for l in got for w in l["words"]] == [w["s"] for l in right for w in l["words"]]      # the sound corrects the finger
+    silent = np.full((4000, 28), -9.0)
+    got = align.tapped(silent, tap(1, .2), "en", np.ones(4000), right)
+    assert got[1]["start"] == round(right[1]["start"] + .2, 3) and got[1]["by_hand"] and got[1]["end"] <= got[2]["start"]
+    assert got[0]["words"] == right[0]["words"]
+    late = align.tapped(silent, tap(1, right[2]["start"] - right[1]["start"] + 1), "en", np.ones(4000), right)
+    assert [l["start"] for l in late] == sorted(l["start"] for l in late)
