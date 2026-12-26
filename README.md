@@ -51,7 +51,7 @@ Or keep the original music video, dimmed if you like. Each stage goes with any l
 - **Hop** makes every letter jump as you sing it
 - **Slam** crashes each word into the line
 
-A crowd waves along, and a final verdict awaits at the end of the song. The *Original voice* slider brings the
+A crowd waves to the beat, and a final verdict awaits at the end of the song. The *Original voice* slider brings the
 singer back quietly when you need help, and *Fix lyrics* swaps or edits the text and re-times it in seconds.
 
 | Key | |
@@ -85,12 +85,13 @@ corrections are welcome. To add another language, translate
 
 ## Party mode
 
-<img src="docs/remote.jpg" alt="Phone page for choosing files, with the songbook and emoji buttons" width="220" align="right">
+<img src="docs/remote.jpg" alt="Phone page with the queue, a file picker and emoji buttons" width="220" align="right">
 
-When the app starts, it asks whether phones on your Wi-Fi may join. Answer *Yes*, and the home page shows a QR code. Guests on your Wi-Fi scan it to add songs from their phones,
-choose what is sung next, and throw emojis on stage. *Sing along on this phone* shows the picture and the lyrics on
-their phone too, in time with the main screen; the sound stays on the main screen. They need no app, just a browser. A TV or tablet can open the
-player too, at the same address without `/remote`.
+When the app starts, it asks whether phones on your Wi-Fi may join. Answer *Yes*, and the home page shows a QR code.
+Guests scan it to pick songs, add their own from their phones, and throw emojis on stage. They need no app, just a browser.
+
+*Sing along on this phone* shows the picture and the lyrics on their phone too, in time with the main screen; the sound
+stays on the main screen. A TV or tablet can open the player too, at the same address without `/remote`.
 
 Everybody gets a turn before anybody gets a second one, and votes decide between songs of the same round. Songs can be
 picked while they are still being prepared. Between two songs there is a short break with the applause from the phones,
