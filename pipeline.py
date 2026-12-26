@@ -87,6 +87,16 @@ def get_picture(src, info, folder):
         ffmpeg(*LOCAL, "-i", src, "-map", "0:v:0", "-frames:v", 1, "-vf", "scale=320:-2", folder / "cover.jpg")
 
 
+def make_small(folder):
+    """A light copy of the video for phones and tablets: 540 lines, and a full picture every second to jump to."""
+    part = folder / "small.part.mp4"
+    ffmpeg("-threads", 4, "-i", folder / "video.mp4", "-an", "-c:v", "libx264", "-preset", "veryfast", "-threads", 4, "-crf", 25,
+           "-profile:v", "main", "-pix_fmt", "yuv420p", "-bf", 0, "-refs", 1, "-maxrate", "1500k", "-bufsize", "3000k",
+           "-vf", "scale=-2:'min(540,trunc(ih/2)*2)',fps='min(30,source_fps)'", "-force_key_frames", "expr:gte(t,n_forced)",
+           "-movflags", "+faststart", part)
+    part.replace(folder / "small.mp4")
+
+
 def settings(**change):
     """Choices of the person running the app. Looking up lyrics online is off until someone turns it on."""
     file = HOME / "settings.json"
@@ -332,6 +342,8 @@ def process(vid, report=lambda stage: None):
     def picture_job():      # the picture is a bonus: a song without it still works
         try:
             get_picture(src, info, folder)
+            if (folder / "video.mp4").exists():
+                make_small(folder)
         except Exception as e:
             log.warning("no picture for %s: %s", vid, e)
 

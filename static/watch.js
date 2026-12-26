@@ -1,6 +1,6 @@
 /* Follows the main screen: the same picture and lyrics at the same moment, without the sound. */
 import { Party, Rhythm, SCENES } from "./show.js";
-import { Picture, SharedClock } from "./sync.js";
+import { light, Picture, SharedClock } from "./sync.js";
 import { Words } from "./words.js";
 const SILENT = 15;      // seconds without a word from the main screen until it counts as gone
 
@@ -11,7 +11,7 @@ export class Watch {
     Object.assign(this, { stage, api, changed, video: $("#video"), scene: $("#scene"), show: { id: null }, song: null, open: false, seen: 0, loads: 0 });
     this.words = new Words({ root: $("#lyrics"), box: $("#lines"), ball: $("#ball"), count: $("#count") });
     this.party = new Party($("#party")); this.rhythm = new Rhythm(); this.clock = new SharedClock();
-    this.picture = new Picture(this.video, ms => this.at(ms));
+    this.picture = new Picture(this.video, ms => this.at(ms), () => this.lighten());
     new ResizeObserver(() => this.words.refresh()).observe(stage);
     document.fonts.ready.then(() => this.words.refresh());
     // The screen or the network may have slept.
@@ -50,7 +50,13 @@ export class Watch {
   }
   get usesVideo() { return this.song?.video && ["video", "dim"].includes(this.show.back); }
   load() {      // the picture is only fetched by phones that show it
-    if (this.open && this.song?.video && !this.video.getAttribute("src")) { this.video.src = `/media/${this.song.id}/${this.song.video}`; this.video.currentTime = Math.max(0, this.at() - this.picture.late); }
+    if (this.open && this.song?.video && !this.video.getAttribute("src")) { this.video.src = `/media/${this.song.id}/${light(this.song)}`; this.video.currentTime = Math.max(0, this.at() - this.picture.late); }
+  }
+  lighten() {      // this phone can't keep up with the full picture
+    const s = this.song;
+    if (!s?.small || this.video.src.endsWith(s.small)) return;
+    try { localStorage.setItem("karaoke.light", 1); } catch { }
+    this.video.src = `/media/${s.id}/${s.small}`;
   }
   start() { this.open = true; this.last = 0; this.load(); if (this.usesVideo && this.running) this.picture.join(); this.draw(); }
   stop() { this.open = false; cancelAnimationFrame(this.frame); this.video.pause(); this.video.removeAttribute("src"); this.video.load(); }
@@ -71,7 +77,7 @@ export class Watch {
     SCENES[this.show.back]?.(this.scene.getContext("2d"), W, H, wall, dt, m);
     this.party.frame(wall, dt, m, true);
     if (!this.usesVideo) { if (!this.video.paused) this.video.pause(); }
-    else if (on && t < this.video.duration - .5) this.video.paused ? this.video.seeking || this.picture.join() : this.picture.tick();
+    else if (on && t < this.video.duration - .5) this.picture.follow();
     else if (!on && !this.video.paused) this.video.pause();
   }
 }

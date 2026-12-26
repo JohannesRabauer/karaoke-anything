@@ -1,3 +1,8 @@
+**New in 1.2.1**
+
+- **The video stays in time with the music** on slower phones and tablets. It used to run 2 to 3 seconds behind there.
+- Phones and tablets get a lighter copy of each video. For songs you already have, the app makes these copies by itself after the start.
+
 **New in 1.2.0**
 
 - **A new look** for PC, tablet and phone. The songbook shows pictures, and upright screens put the video on top and the lyrics below.

@@ -1,5 +1,5 @@
 import { Ears, Party, SCENES } from "./show.js";
-import { Picture, SharedClock, SoundClock } from "./sync.js";
+import { light, Picture, SharedClock, SoundClock } from "./sync.js";
 import { showJobs } from "./jobs.js";
 import { Words } from "./words.js";
 import { uploads } from "./upload.js";
@@ -85,7 +85,12 @@ function audio() {
 const levels = () => { if (gains) { gains.instrumental.gain.value = +$("#music").value; gains.vocals.gain.value = +$("#voice").value; } };
 // What the audience hears at a moment, including the delay of the speakers. While a start is being prepared, time stands still.
 const now = (ms) => playing && startedAt !== null ? clamp(heard.heard(ms) - startedAt, position, song.duration) : position;
-const picture = new Picture(video, ms => playing && startedAt !== null ? heard.heard(ms) - startedAt : position);
+const picture = new Picture(video, ms => playing && startedAt !== null ? heard.heard(ms) - startedAt : position, () => lighten());
+function lighten() {      // this device can't keep up with the full picture
+  if (!song?.small || video.src.endsWith(song.small)) return;
+  try { localStorage.setItem("karaoke.light", 1); } catch { }
+  video.src = `/media/${song.id}/${song.small}`;
+}
 
 function halt() {
   for (const s of sources) { s.onended = null; try { s.stop(); } catch { } }
@@ -217,7 +222,7 @@ async function open(id) {
     $("#now").textContent = [people(singers), document.title].filter(Boolean).join(": ");
     $("#seek").max = s.duration;
     setNudge(+load("nudge." + id, 0));
-    if (s.video) video.src = `/media/${id}/${s.video}`; else video.removeAttribute("src");
+    if (s.video) video.src = `/media/${id}/${light(s)}`; else video.removeAttribute("src");
     audio();
     if (key) loading(t("Changing the key…"));
     const get = ahead?.id === id && ahead.key === key ? ahead : sounds(id, key); ahead = null;
@@ -266,7 +271,7 @@ function tick() {
   if (document.activeElement !== $("#seek") || !dragging) $("#seek").value = t;
   $("#time").textContent = `${clock(t)} / ${clock(song.duration)}`;
   if (!usesVideo()) { if (!video.paused) video.pause(); }
-  else if (playing && startedAt !== null && t > position + .5 && t < video.duration - .5) video.paused ? picture.join() : picture.tick();
+  else if (playing && startedAt !== null && t > position + .5 && t < video.duration - .5) picture.follow();
 }
 
 /* ---------- show ---------- */

@@ -158,7 +158,7 @@ short demo song.
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
 | `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
 
-Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.1` that matches the version in `pyproject.toml`
+Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.2` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
 builds them on your own PC and needs [Go](https://go.dev).
 

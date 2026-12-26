@@ -130,7 +130,15 @@ def working():
 
 
 def refresh_library():
-    """Gives songs made by an older version the better lyrics, timing and beats, whenever there is nothing else to do."""
+    """Gives songs made by an older version the better lyrics, timing, beats and a light video, whenever there is nothing else to do."""
+    for video in SONGS.glob("*/video.mp4"):
+        if not (video.parent / "small.mp4").exists() and is_ready(video.parent.name):
+            while any(j["stage"] != "failed" for j in list(jobs.values())):
+                time.sleep(5)
+            try:
+                pipeline.make_small(video.parent)
+            except Exception as e:
+                log.warning("no light video for %s: %s", video.parent.name, e)
     for folder in pipeline.outdated():
         while any(j["stage"] != "failed" for j in list(jobs.values())):
             time.sleep(5)
@@ -306,7 +314,8 @@ def remove(vid: str):
 def song(vid: str):
     m = meta_of(vid)
     beats = folder_of(vid) / "beats.json"
-    return {**m, "key": pipeline.memory(vid).get("key", 0), "lyrics": json.loads((folder_of(vid) / "lyrics.json").read_text("utf8")),
+    small = "small.mp4" if m.get("video") and (folder_of(vid) / "small.mp4").exists() else None
+    return {**m, "small": small, "key": pipeline.memory(vid).get("key", 0), "lyrics": json.loads((folder_of(vid) / "lyrics.json").read_text("utf8")),
             "beats": json.loads(beats.read_text("utf8")) if beats.exists() else []}
 
 
@@ -509,7 +518,7 @@ def media(vid: str, name: str):
     other = re.fullmatch(r"(vocals|instrumental)_([+-]\d)\.flac", name)      # the song in another key, made when first asked for
     if other and is_ready(vid) and 0 < abs(int(other[2])) <= pipeline.KEYS:
         return FileResponse(pipeline.in_key(p.parent, other[1], int(other[2])), media_type="audio/flac")
-    if not re.fullmatch(r"(vocals|instrumental|video|cover)\.\w+", name) or p.suffix not in MEDIA or not p.is_file():
+    if not re.fullmatch(r"(vocals|instrumental|video|small|cover)\.\w+", name) or p.suffix not in MEDIA or not p.is_file():
         raise HTTPException(404)
     return FileResponse(p, media_type=MEDIA[p.suffix])
 
