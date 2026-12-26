@@ -1,3 +1,8 @@
+**New in 1.2.3**
+
+- **A finished song waits in the songbook** instead of starting to play by itself.
+- **Fixed:** a few songs failed with "boolean index did not match indexed array", depending on their exact length. Add such a song again and it works.
+
 **New in 1.2.2**
 
 - **Works in the browsers of older TVs.** On these the songbook used to stay empty. Browsers from about 2018 on now get a converted copy of the app with the same features. Nothing changes for current browsers.

@@ -20,8 +20,8 @@ MP3, M4A, FLAC, WAV, OGG, MP4, MKV, WebM and other common formats work. If the f
 lyrics. Copy-protected files can't be opened.
 
 You don't need to install anything first. The first start downloads about 3 GB of software, and the first song
-another 5 GB of AI models. After that, a 4-minute song takes 2 to 3 minutes on an RTX 3060 laptop, and finished
-songs open right away.
+another 5 GB of AI models. After that, a 4-minute song takes 2 to 3 minutes on an RTX 3060 laptop, and
+songs in the songbook open right away.
 
 **You need:** Windows 10 or 11, about 15 GB of free disk space, and an NVIDIA graphics card with 6 GB of memory.
 
@@ -159,7 +159,7 @@ short demo song.
 | `static/old/` | the same pages converted for older browsers, such as those in TVs. Made by `tools/old/build.cjs`, so run that after a change in `static/` |
 | `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
 
-Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.3` that matches the version in `pyproject.toml`
+Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.4` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
 builds them on your own PC and needs [Go](https://go.dev).
 

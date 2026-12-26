@@ -1326,7 +1326,6 @@
           return d;
         });
       }
-      var wanted = null;
       var timer;
       var who = singer($("#singer"));
       var book = new Songbook($("#tools"), (songs) => {
@@ -1372,11 +1371,6 @@
           }));
           $("#book").hidden = !d.songs.length;
           book.set(d.songs);
-          if (wanted && d.songs.some((s) => s.id === wanted)) {
-            const id = wanted;
-            wanted = null;
-            if (!location.hash) location.hash = id;
-          }
           if (d.jobs.some((j) => j.stage !== "failed")) timer = setTimeout(refresh, 1e3);
         });
       }
@@ -1385,10 +1379,7 @@
         $("#add-error").className = calm ? "calm" : "";
       }, (d) => {
         if (d.ready && stage.hidden) location.hash = d.id;
-        else {
-          wanted = d.id;
-          refresh();
-        }
+        else refresh();
       });
       api("settings").then((s) => {
         $("#online input").checked = s.online;

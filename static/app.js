@@ -24,7 +24,7 @@ async function api(path, method = "GET", body) {
 }
 
 /* ---------- home ---------- */
-let wanted = null, timer;
+let timer;
 const who = singer($("#singer"));
 const book = new Songbook($("#tools"), songs => {
   const now = JSON.stringify([songs, nextUp.map(s => [s.id, s.singers]), who()]);
@@ -48,12 +48,11 @@ async function refresh() {
   showJobs($("#jobs"), d.jobs, async id => { await api("songs/" + id, "DELETE").catch(sorry); refresh(); });
   $("#book").hidden = !d.songs.length;
   book.set(d.songs);
-  if (wanted && d.songs.some(s => s.id === wanted)) { const id = wanted; wanted = null; if (!location.hash) location.hash = id; }
   if (d.jobs.some(j => j.stage !== "failed")) timer = setTimeout(refresh, 1000);
 }
 
 uploads($("#add"), (text, calm) => { $("#add-error").textContent = text; $("#add-error").className = calm ? "calm" : ""; }, d => {
-  if (d.ready && stage.hidden) location.hash = d.id; else { wanted = d.id; refresh(); }
+  if (d.ready && stage.hidden) location.hash = d.id; else refresh();      // a new song goes into the songbook and waits there
 });
 // Looking up lyrics is this PC's choice, so guests don't see the switch.
 api("settings").then(s => {

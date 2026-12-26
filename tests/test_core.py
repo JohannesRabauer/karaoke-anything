@@ -181,3 +181,15 @@ def test_tapped_lines():
     assert got[0]["words"] == right[0]["words"]
     late = align.tapped(silent, tap(1, right[2]["start"] - right[1]["start"] + 1), "en", np.ones(4000), right)
     assert [l["start"] for l in late] == sorted(l["start"] for l in late)
+
+
+def test_a_sliver_at_the_end_does_not_cost_the_song():
+    class Whisper:
+        def find_alignment(self, tokenizer, tokens, sound, frames):
+            if frames < 2:
+                raise IndexError("boolean index did not match indexed array")
+            return [["word"] for _ in tokens]
+    w = pipeline.forgiving(Whisper())
+    assert w.find_alignment(None, [[1], [2]], None, 3000) == [["word"], ["word"]]
+    assert w.find_alignment(None, [[1], [2]], None, 1) == [[], []]
+    assert pipeline.heard_lines([{"logprob": -.2, "silent": 0, "words": []}]) == []

@@ -202,9 +202,24 @@ def _load_whisper():
     return WhisperModel("small", device="cpu", compute_type="int8")
 
 
+def forgiving(model):
+    """Whisper gives up on the whole song when a last piece of a few milliseconds gets no word times. Such a piece has no words."""
+    find = model.find_alignment
+
+    def find_alignment(tokenizer, text_tokens, *rest, **options):
+        try:
+            return find(tokenizer, text_tokens, *rest, **options)
+        except IndexError as e:
+            log.warning("a piece of the song got no word times: %s", e)
+            return [[] for _ in text_tokens]
+
+    model.find_alignment = find_alignment
+    return model
+
+
 def transcribe(vocals16k):
     """Returns (language, segments with word times) for isolated vocals."""
-    model = _load_whisper()
+    model = forgiving(_load_whisper())
     # Songs often open without singing, so judge the language by the loudest 30 seconds of voice.
     n = 30 * 16000
     power = np.add.reduceat(vocals16k ** 2, np.arange(0, len(vocals16k), 16000))
