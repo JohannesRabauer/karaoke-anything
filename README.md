@@ -43,7 +43,8 @@ mistakes in that song's lyrics. *Fix lyrics* lets you correct them.
 | ![Five cats on a stage](docs/cats.jpg) **Cat choir.** Their mouths follow the original singer. | ![Mirror ball over a lit dance floor](docs/disco.jpg) **Disco.** The dance floor changes with the beat. |
 | ![Comic rays with a speech burst](docs/comic.jpg) **Comic.** BAM! on every fourth beat. | ![A singing planet with rings](docs/space.jpg) **Space opera.** Watch for the astronaut cat. |
 
-Or keep the original music video, dimmed if you like. Each stage goes with any lyric style:
+Or keep the original music video, dimmed if you like. If a video is only a still picture, or there is none, one of the
+stages above steps in by itself, and as soon as the pictures move, the video is back. Each stage goes with any lyric style:
 
 - **Fill** colours the words letter by letter
 - **Ball** has a singing ball that bounces from word to word
@@ -125,6 +126,10 @@ By default the lyrics are written down by ear, with some mistakes. *Fix lyrics* 
 also turn on looking them up at LRCLIB, a community database. Published line times rarely fit a music video with a
 longer intro or an extra scene, so the app follows that shift along the song.
 
+The words may differ as well: a video can have one more chorus or a verse less than the album version. Wherever the
+published lyrics and the words heard disagree, the app checks which of them suits the sound. It adds what is missing and
+takes out what is not sung. In a close call the published words stay.
+
 **How exact is the timing?** Checked against the hand-made word timings of
 [JamendoLyrics](https://github.com/f90/jamendolyrics) on a handful of English and German songs: on clearly sung ones,
 the typical word starts within 25 to 45 ms of the human annotation, on a hard rock track within 150 ms.
@@ -152,8 +157,10 @@ short demo song.
 | `pipeline.py` | the steps from file to finished song |
 | `lyrics.py` | lyrics search and matching |
 | `align.py` | word and letter timing |
+| `mend.py` | corrects published lyrics where the recording differs from them |
 | `turns.py` | who sings what next |
 | `beats.py` | finds the beats the crowd waves to |
+| `picture.py` | finds videos that are only a still picture |
 | `launcher/` | the Windows program, which unpacks and starts all of this |
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
 | `static/old/` | the same pages converted for older browsers, such as those in TVs. Made by `tools/old/build.cjs`, so run that after a change in `static/` |

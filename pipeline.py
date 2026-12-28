@@ -15,6 +15,8 @@ import numpy as np
 import align
 import beats
 import lyrics
+import mend
+import picture
 
 HOME = Path(os.environ.get("KARAOKE_HOME", Path.home() / ".karaoke"))
 SONGS, MODELS = HOME / "songs", HOME / "models"
@@ -24,7 +26,7 @@ MAX_MINUTES = 15
 MAX_BYTES = 3 * 1024 ** 3
 FITS = -2.5     # letter score above which untested lyrics are believed to belong to a recording
 KEYS = 6        # semitones a song can be moved up or down
-TIMING = 2      # goes up when lyrics are chosen or timed better, so that older songs are timed again
+TIMING = 3      # goes up when lyrics are chosen or timed better, so that older songs are timed again
 log = logging.getLogger("karaoke")
 
 
@@ -251,7 +253,7 @@ def heard_lines(segs):
             cur.append(w)
         if cur:
             lines.append(cur)
-    return [{"text": " ".join(w[0] for w in l), "start": l[0][1], "end": l[-1][2]} for l in lines]
+    return [{"text": " ".join(w[0] for w in l), "start": l[0][1], "end": l[-1][2], "words": l} for l in lines]
 
 
 def make_timing(folder: Path, chosen=None, again=False):
@@ -295,11 +297,30 @@ def make_timing(folder: Path, chosen=None, again=False):
         if source["kind"] != "transcribed" and windows and lines[0]["start"] is not None and len(clear) >= 6:
             windows = lyrics.follow(lines, [l["n"] for l in clear], [l["start"] for l in clear], dur)
             timed = align.align_checked(logp, texts, lang, windows, loud, spots(), agrees)
+        if source["kind"] == "lrclib":
+            timed, source["mended"] = mended(timed, lines, heard, words, logp, loud, dur)
     except ValueError as e:
         raise Problem(str(e))
     if again and source["kind"] != "lrclib" and json.loads((folder / "lyrics.json").read_text("utf8"))["source"]["kind"] == "lrclib":
         return None
     return save_lyrics(folder, {"language": lang, "source": source, "timing": TIMING, "lines": timed})
+
+
+def mended(timed, lines, heard, words, logp, loud, dur):
+    """Adds what is sung here but missing in the published lyrics, and takes out what is not sung here."""
+    lang, starts = heard["language"], [l["start"] for l in lines]
+    new, changed = mend.mend(timed, heard_lines(heard["segments"]), logp, lang, starts if starts[0] is not None else None)
+    if not changed or not new:
+        return timed, 0
+    windows = [(l["start"], min(dur, l["end"])) for l in new]
+    better = align.align_checked(logp, [l["text"] for l in new], lang, windows, loud, lyrics.word_times(new, words, windows),
+                                 lambda t: lyrics.agreement(t, words))
+    if mend.alike(better, words) < mend.alike(timed, words) - .02:      # whatever went wrong, it did not help
+        return timed, 0
+    for l in better:
+        if new[l["n"]]["by"] == "ear":
+            l["by_ear"] = True
+    return better, changed
 
 
 def tap_timing(folder: Path, lines):
@@ -324,6 +345,12 @@ def find_beats(folder: Path, music):
         log.warning("no beats for %s: %s", folder.name, e)
         times = []
     (folder / "beats.json").write_text(json.dumps(times), "utf8")
+
+
+def find_still(folder: Path):
+    """Where the video is only a still picture. There the player shows one of the stages instead."""
+    spans = picture.still(picture.look(folder / "small.mp4"))
+    (folder / "still.json").write_text(json.dumps(spans), "utf8")
 
 
 def outdated():
@@ -359,11 +386,12 @@ def process(vid, report=lambda stage: None):
             get_picture(src, info, folder)
             if (folder / "video.mp4").exists():
                 make_small(folder)
+                find_still(folder)
         except Exception as e:
             log.warning("no picture for %s: %s", vid, e)
 
-    picture = threading.Thread(target=picture_job)
-    picture.start()
+    pictures = threading.Thread(target=picture_job)
+    pictures.start()
     # Sound that starts later than the picture is filled up with silence, so both begin together.
     ffmpeg(*LOCAL, "-i", src, "-map", "0:a:0", "-af", "aresample=44100:async=1:first_pts=0", "-ac", "2", folder / "mix.wav")
 
@@ -387,7 +415,7 @@ def process(vid, report=lambda stage: None):
         ffmpeg("-i", folder / f"{stem}.wav", "-c:a", "flac", "-sample_fmt", "s16", folder / f"{stem}.flac")
         (folder / f"{stem}.wav").unlink()
     (folder / "mix.wav").unlink()
-    picture.join()
+    pictures.join()
     src.unlink()
     stage(None)
     meta.update(video="video.mp4" if (folder / "video.mp4").exists() else None, cover=(folder / "cover.jpg").exists())

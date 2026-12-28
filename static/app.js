@@ -68,7 +68,21 @@ const load = (k, d) => localStorage.getItem("karaoke." + k) ?? d;
 let key = 0, singers = [];      // of the song on stage
 let ctx, gains, song = null, buffers = null, sources = [], playing = false, startedAt = 0, position = 0, nudge = 0, frame, ears, heard, turn = 0;
 const party = new Party($("#party")), scene = $("#scene"), pen2d = scene.getContext("2d");
-const usesVideo = () => song?.video && ["video", "dim"].includes(stage.dataset.back);
+/* Where the video is only a still picture, or there is none, a stage of the show steps in. Which one depends on the song.
+   As soon as the pictures move again, the video is back. Somebody who picks the video during such a part gets to see it. */
+const filmed = b => b === "video" || b === "dim";
+let wished = "video", insists = false;
+function setStage(at) {
+  let back = wished;
+  if (song && filmed(back) && !insists && (!song.video || (song.still || []).some(([a, b]) => at >= a && at < b))) {
+    const all = Object.keys(SCENES);
+    back = all[[...song.id].reduce((n, c) => n + c.charCodeAt(0), 0) % all.length];
+  }
+  if (stage.dataset.back === back) return false;
+  stage.dataset.back = back; words.refresh();
+  return true;
+}
+const usesVideo = () => song?.video && filmed(stage.dataset.back);
 
 function audio() {
   if (ctx) return;
@@ -101,7 +115,7 @@ async function play(from = position) {
   const me = ++turn;
   halt();
   if (from >= song.duration - .3) from = 0;
-  position = from; startedAt = null; playing = true;
+  position = from; startedAt = null; playing = true; setStage(from);
   $("#big-play").hidden = $("#finale").hidden = true; stage.classList.remove("over");
   icon(); wake();
   await Promise.all([ctx.resume(), usesVideo() && picture.cue(from)]);
@@ -217,7 +231,7 @@ async function open(id) {
   try {
     const s = await api("songs/" + id);
     if (me !== openId) return;
-    song = s; position = 0; key = taken?.id === id ? taken.key : s.key; singers = taken?.id === id ? taken.singers : []; song.key = key; taken = null; showKey(); cheers = { good: 0, bad: 0 }; picture.late = s.late || 0;
+    song = s; position = 0; insists = false; setStage(0); key = taken?.id === id ? taken.key : s.key; singers = taken?.id === id ? taken.singers : []; song.key = key; taken = null; showKey(); cheers = { good: 0, bad: 0 }; picture.late = s.late || 0;
     document.title = [s.artist, s.track].filter(Boolean).join(" – ");
     $("#now").textContent = [people(singers), document.title].filter(Boolean).join(": ");
     $("#seek").max = s.duration;
@@ -267,6 +281,7 @@ function tick() {
   if (playing) heard.sample();
   const t = now(performance.now() + 12);       // this drawing reaches the screen about one frame from now
   words.draw(t - nudge, stage.dataset.style);
+  if (setStage(t)) share();
   perform(t);
   if (document.activeElement !== $("#seek") || !dragging) $("#seek").value = t;
   $("#time").textContent = `${clock(t)} / ${clock(song.duration)}`;
@@ -396,7 +411,9 @@ function wake() {
 }
 function choose(group, key, fallback) {
   const set = v => {
-    stage.dataset[key] = v; save(key, v); words.refresh(); if (song) share();
+    if (key === "back") { insists = !!song?.video && filmed(v) && (insists || filmed(wished) && !filmed(stage.dataset.back)); wished = v; setStage(song ? now() : 0); }
+    else stage.dataset[key] = v;
+    save(key, v); words.refresh(); if (song) share();
     for (const b of document.querySelectorAll(group + " button")) b.setAttribute("aria-pressed", b.value === v);
   };
   $(group).onclick = e => e.target.value && set(e.target.value);
@@ -545,7 +562,7 @@ $("#fix").onclick = () => {
   if (!buffers) return;
   if (playing) pause();
   const s = song.lyrics.source;
-  $("#source").textContent = { lrclib: t("Current lyrics: {0} – {1}, from LRCLIB.", s.artist, s.track), transcribed: t("No published lyrics were found, so these were written down by ear and may contain mistakes."), user: t("These are the lyrics you chose."), none: t("No lyrics were found for this song. Search for them here or paste them below.") }[s.kind];
+  $("#source").textContent = [{ lrclib: t("Current lyrics: {0} – {1}, from LRCLIB.", s.artist, s.track), transcribed: t("No published lyrics were found, so these were written down by ear and may contain mistakes."), user: t("These are the lyrics you chose."), none: t("No lyrics were found for this song. Search for them here or paste them below.") }[s.kind], s.mended && t("Where this recording differs from them, they were corrected by ear.")].filter(Boolean).join(" ");
   $("#f-artist").value = song.artist || ""; $("#f-track").value = song.track || "";
   $("#text").value = song.lyrics.lines.map(l => l.text).join("\n");
   $("#edit-error").textContent = ""; picked = null;

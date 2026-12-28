@@ -1416,7 +1416,21 @@
       var party = new Party($("#party"));
       var scene = $("#scene");
       var pen2d = scene.getContext("2d");
-      var usesVideo = () => (song == null ? void 0 : song.video) && ["video", "dim"].includes(stage.dataset.back);
+      var filmed = (b) => b === "video" || b === "dim";
+      var wished = "video";
+      var insists = false;
+      function setStage(at) {
+        let back = wished;
+        if (song && filmed(back) && !insists && (!song.video || (song.still || []).some(([a, b]) => at >= a && at < b))) {
+          const all = Object.keys(SCENES);
+          back = all[[...song.id].reduce((n, c) => n + c.charCodeAt(0), 0) % all.length];
+        }
+        if (stage.dataset.back === back) return false;
+        stage.dataset.back = back;
+        words2.refresh();
+        return true;
+      }
+      var usesVideo = () => (song == null ? void 0 : song.video) && filmed(stage.dataset.back);
       function audio() {
         if (ctx) return;
         if (navigator.audioSession) navigator.audioSession.type = "playback";
@@ -1464,6 +1478,7 @@
           position = from;
           startedAt = null;
           playing = true;
+          setStage(from);
           $("#big-play").hidden = $("#finale").hidden = true;
           stage.classList.remove("over");
           icon();
@@ -1644,6 +1659,8 @@
             if (me !== openId) return;
             song = s;
             position = 0;
+            insists = false;
+            setStage(0);
             key = (taken == null ? void 0 : taken.id) === id ? taken.key : s.key;
             singers = (taken == null ? void 0 : taken.id) === id ? taken.singers : [];
             song.key = key;
@@ -1726,6 +1743,7 @@
         if (playing) heard.sample();
         const t2 = now(performance.now() + 12);
         words2.draw(t2 - nudge, stage.dataset.style);
+        if (setStage(t2)) share();
         perform(t2);
         if (document.activeElement !== $("#seek") || !dragging) $("#seek").value = t2;
         $("#time").textContent = "".concat(clock(t2), " / ").concat(clock(song.duration));
@@ -1944,7 +1962,11 @@
       }
       function choose(group, key2, fallback) {
         const set = (v) => {
-          stage.dataset[key2] = v;
+          if (key2 === "back") {
+            insists = !!(song == null ? void 0 : song.video) && filmed(v) && (insists || filmed(wished) && !filmed(stage.dataset.back));
+            wished = v;
+            setStage(song ? now() : 0);
+          } else stage.dataset[key2] = v;
           save(key2, v);
           words2.refresh();
           if (song) share();
@@ -2167,7 +2189,7 @@
         if (!buffers) return;
         if (playing) pause();
         const s = song.lyrics.source;
-        $("#source").textContent = { lrclib: t("Current lyrics: {0} – {1}, from LRCLIB.", s.artist, s.track), transcribed: t("No published lyrics were found, so these were written down by ear and may contain mistakes."), user: t("These are the lyrics you chose."), none: t("No lyrics were found for this song. Search for them here or paste them below.") }[s.kind];
+        $("#source").textContent = [{ lrclib: t("Current lyrics: {0} – {1}, from LRCLIB.", s.artist, s.track), transcribed: t("No published lyrics were found, so these were written down by ear and may contain mistakes."), user: t("These are the lyrics you chose."), none: t("No lyrics were found for this song. Search for them here or paste them below.") }[s.kind], s.mended && t("Where this recording differs from them, they were corrected by ear.")].filter(Boolean).join(" ");
         $("#f-artist").value = song.artist || "";
         $("#f-track").value = song.track || "";
         $("#text").value = song.lyrics.lines.map((l) => l.text).join("\n");

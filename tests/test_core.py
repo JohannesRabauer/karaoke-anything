@@ -8,6 +8,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import align
 import beats
 import lyrics
+import mend
+import picture
 from turns import Turns
 import pipeline
 
@@ -193,3 +195,88 @@ def test_a_sliver_at_the_end_does_not_cost_the_song():
     assert w.find_alignment(None, [[1], [2]], None, 3000) == [["word"], ["word"]]
     assert w.find_alignment(None, [[1], [2]], None, 1) == [[], []]
     assert pipeline.heard_lines([{"logprob": -.2, "silent": 0, "words": []}]) == []
+
+
+def recording(lines, seconds, lang="en"):
+    """Emissions of a clear singer, and what was heard: [(text, start)], ten letters a second."""
+    logp = np.full((int(seconds / align.FRAME), len(align.LETTERS)), -9.0, np.float32)
+    logp[:, 0] = -0.02
+    heard = []
+    for text, start in lines:
+        t, words = start, []
+        for w in text.split():
+            begin = t
+            for _, c in align.spell(w, lang):
+                i = int(t / align.FRAME)
+                logp[i, 0], logp[i, align.LETTERS[c]] = -4, -0.1
+                t += .1
+            words.append((w, begin, t))
+            t += .1
+        heard.append({"text": text, "start": start, "end": t, "words": words})
+    return logp, heard
+
+
+VERSES = ["the morning train is leaving town", "my little dog is barking loud", "we sing along the river side", "nobody knows the way back home",
+          "a yellow bird is on the roof", "the kettle whistles in the dark", "come dance with me until the dawn", "our boat is made of paper bags"]
+
+
+def mended(published, performed, starts=None):
+    logp, heard = recording(performed, performed[-1][1] + 8)
+    timed = align.align(logp, published)
+    return [l["text"] for l in mend.mend(timed, heard, logp, "en", starts)[0]]
+
+
+def test_lyrics_that_fit_stay_as_they_are():
+    assert mended(VERSES, [(v, 5.0 * i + 1) for i, v in enumerate(VERSES)]) == VERSES
+
+
+def test_a_verse_the_published_lyrics_lack_is_added():
+    assert mended(VERSES[:3] + VERSES[5:], [(v, 5.0 * i + 1) for i, v in enumerate(VERSES)]) == VERSES
+
+
+def test_a_verse_that_is_not_sung_here_is_taken_out():
+    here = VERSES[:3] + VERSES[5:]
+    published = [5.0 * i + 1 for i in range(len(VERSES))]
+    assert mended(VERSES, [(v, 5.0 * i + 1) for i, v in enumerate(here)], published) == here
+
+
+def test_a_chorus_sung_once_more_keeps_the_published_spelling():
+    logp, heard = recording([(v, 5.0 * i + 1) for i, v in enumerate(VERSES + VERSES[2:4])], 60)
+    heard[-1]["text"] = "nobody nose the way back home"
+    heard[-1]["words"][1] = ("nose", *heard[-1]["words"][1][1:])
+    lines, changed = mend.mend(align.align(logp, VERSES), heard, logp, "en")
+    assert [l["text"] for l in lines] == VERSES + VERSES[2:4] and changed == 1
+
+
+def test_a_quiet_choir_stays_if_its_time_is_there():
+    everything = [(v, 5.0 * i + 1) for i, v in enumerate(VERSES)]
+    logp, heard = recording(everything, 45)
+    logp[int(15.5 / align.FRAME):int(25.5 / align.FRAME)] = np.log(1 / 29)      # sound that nobody can make out
+    lines = mend.mend(align.align(logp, VERSES), heard[:3] + heard[5:], logp, "en", [s for _, s in everything])[0]
+    assert [l["text"] for l in lines] == VERSES
+
+
+def scenes(*parts):
+    """Grey frames: a number of seconds each, still or moving."""
+    noise, out = np.random.default_rng(1), []
+    for seconds, moves in parts:
+        one = noise.integers(0, 255, (picture.H, picture.W), np.uint8)
+        out += [noise.integers(0, 255, one.shape, np.uint8) if moves else one for _ in range(int(seconds * picture.FPS))]
+    return np.array(out)
+
+
+@pytest.mark.parametrize("parts, spans", [
+    ([(60, False)], [[0, 66]]),                                  # the cover for the whole song
+    ([(60, True)], []),
+    ([(2, True), (58, False)], [[0, 66]]),                       # faded in
+    ([(8, False)] * 8, []),                                      # a slideshow
+    ([(30, True), (40, False), (30, True)], [[30, 70]]),         # stands still in the middle
+])
+def test_still_pictures(parts, spans):
+    assert picture.still(scenes(*parts)) == spans
+
+
+def test_a_video_of_one_picture_is_recognised(clips, tmp_path):
+    pipeline.ffmpeg("-f", "lavfi", "-i", "color=c=teal:s=320x180:r=25:d=30", tmp_path / "small.mp4")
+    pipeline.find_still(tmp_path)
+    assert __import__("json").loads((tmp_path / "still.json").read_text("utf8")) == [[0, 36]]

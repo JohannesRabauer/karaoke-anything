@@ -130,15 +130,17 @@ def working():
 
 
 def refresh_library():
-    """Gives songs made by an older version the better lyrics, timing, beats and a light video, whenever there is nothing else to do."""
+    """Gives songs made by an older version the better lyrics, timing, beats, a light video and the search for still pictures, whenever there is nothing else to do."""
     for video in SONGS.glob("*/video.mp4"):
-        if not (video.parent / "small.mp4").exists() and is_ready(video.parent.name):
+        for name, make in (("small.mp4", pipeline.make_small), ("still.json", pipeline.find_still)):
+            if (video.parent / name).exists() or not is_ready(video.parent.name):
+                continue
             while any(j["stage"] != "failed" for j in list(jobs.values())):
                 time.sleep(5)
             try:
-                pipeline.make_small(video.parent)
+                make(video.parent)
             except Exception as e:
-                log.warning("no light video for %s: %s", video.parent.name, e)
+                log.warning("no %s for %s: %s", name, video.parent.name, e)
     for folder in pipeline.outdated():
         while any(j["stage"] != "failed" for j in list(jobs.values())):
             time.sleep(5)
@@ -313,10 +315,10 @@ def remove(vid: str):
 @app.get("/api/songs/{vid}")
 def song(vid: str):
     m = meta_of(vid)
-    beats = folder_of(vid) / "beats.json"
+    extra = lambda name: json.loads(f.read_text("utf8")) if (f := folder_of(vid) / name).exists() else []
     small = "small.mp4" if m.get("video") and (folder_of(vid) / "small.mp4").exists() else None
     return {**m, "small": small, "key": pipeline.memory(vid).get("key", 0), "lyrics": json.loads((folder_of(vid) / "lyrics.json").read_text("utf8")),
-            "beats": json.loads(beats.read_text("utf8")) if beats.exists() else []}
+            "beats": extra("beats.json"), "still": extra("still.json")}
 
 
 @app.get("/api/songs/{vid}/candidates")

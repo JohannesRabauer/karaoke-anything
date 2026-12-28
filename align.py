@@ -93,8 +93,8 @@ def _ascii(s: str, lang: str) -> str:
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
 
 
-def viterbi(logp, tokens, breaks, window=None, star=-1.5, tol=0.6, slope=3.0, cap=12.0):
-    """Best CTC path. Returns first and last frame of each token.
+def viterbi(logp, tokens, breaks, window=None, star=-1.5, tol=0.6, slope=3.0, cap=12.0, total=False):
+    """Best CTC path. Returns first and last frame of each token, or with `total` only its log-probability.
 
     breaks[i]  True if a new line starts at token i; other sounds are tolerated there.
     window     optional (S, 2) array of expected [start, end] frames for each token.
@@ -135,6 +135,8 @@ def viterbi(logp, tokens, breaks, window=None, star=-1.5, tol=0.6, slope=3.0, ca
             off = np.maximum(np.maximum(lo - t, t - hi), 0) * k
             e -= np.where(token_state, np.minimum(off, cap), 0).astype(np.float32)
         score += e
+    if total:
+        return float(max(score[N - 1], score[N - 2]))
     j = N - 1 if score[N - 1] >= score[N - 2] else N - 2
     first, last = np.full(S, -1), np.full(S, -1)
     for t in range(T - 1, -1, -1):
@@ -228,6 +230,31 @@ def align(logp, lines, lang="en", line_times=None, loud=None, lead=0.0, word_tim
         out.append({"n": li, "text": line, "start": res[0]["s"], "end": res[-1]["e"],
                     "score": round(float(np.mean(lp)), 2), "words": res})
     return out
+
+
+def letters(lines, lang):
+    return sum(len(spell(w, lang)) for l in lines for w in l.split())
+
+
+def suits(logp, lines, lang):
+    """How well these lines, or none, explain a stretch of sound from beginning to end. More is better.
+
+    Unlike the score of a line this also counts singing that no words were given for, so texts of any length compare.
+    """
+    toks, breaks = [], []
+    for line in lines:
+        start = True
+        for w in line.split():
+            for _, c in spell(w, lang):
+                if c in LETTERS:
+                    toks.append(LETTERS[c])
+                    breaks.append(start)
+                    start = False
+    if not toks:
+        return float(np.maximum(logp[:, 0], -1.5).sum())
+    if len(logp) < len(toks) * 1.2:
+        return -np.inf
+    return viterbi(logp, toks, breaks, total=True)
 
 
 def _quality(timed):
