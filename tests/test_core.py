@@ -288,12 +288,12 @@ def test_songs_are_prepared_in_another_program(tmp_path, monkeypatch):
     helper, stages = work.Helper(), []
     helper.prepare("good", stages.append)
     first = helper.program.pid
-    with pytest.raises(pipeline.Problem, match="no music"):
+    with pytest.raises(work.Problem, match="no music"):
         helper.prepare("silent", stages.append)
     with pytest.raises(RuntimeError, match="broken"):
         helper.prepare("broken", stages.append)
     assert stages == ["read", None] and helper.program.pid == first      # one program for all songs that are waiting
-    with pytest.raises(pipeline.Problem, match="has stopped"):
+    with pytest.raises(work.Problem, match="has stopped"):
         helper.prepare("crash", stages.append)
     helper.prepare("good", stages.append)      # a new one after a crash
     program = helper.program

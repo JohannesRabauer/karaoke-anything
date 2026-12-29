@@ -14,7 +14,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 def app(tmp_path_factory):
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("KARAOKE_HOME", str(tmp_path_factory.mktemp("home")))
-        for name in ("pipeline", "make_demo", "app"):
+        for name in ("pipeline", "work", "make_demo", "app"):
             sys.modules.pop(name, None)
         importlib.import_module("make_demo").make()
         yield importlib.import_module("app").app
