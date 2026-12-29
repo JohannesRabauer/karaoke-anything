@@ -280,3 +280,46 @@ def test_a_video_of_one_picture_is_recognised(clips, tmp_path):
     pipeline.ffmpeg("-f", "lavfi", "-i", "color=c=teal:s=320x180:r=25:d=30", tmp_path / "small.mp4")
     pipeline.find_still(tmp_path)
     assert __import__("json").loads((tmp_path / "still.json").read_text("utf8")) == [[0, 36]]
+
+
+def test_songs_are_prepared_in_another_program(tmp_path, monkeypatch):
+    import work
+    monkeypatch.setattr(work, "_work", _pretend)
+    helper, stages = work.Helper(), []
+    helper.prepare("good", stages.append)
+    first = helper.program.pid
+    with pytest.raises(pipeline.Problem, match="no music"):
+        helper.prepare("silent", stages.append)
+    with pytest.raises(RuntimeError, match="broken"):
+        helper.prepare("broken", stages.append)
+    assert stages == ["read", None] and helper.program.pid == first      # one program for all songs that are waiting
+    with pytest.raises(pipeline.Problem, match="has stopped"):
+        helper.prepare("crash", stages.append)
+    helper.prepare("good", stages.append)      # a new one after a crash
+    program = helper.program
+    helper.close()
+    assert not program.is_alive() and program.exitcode == 0
+
+
+def _pretend(line):
+    import os
+    import work
+
+    def process(vid, report):
+        if vid == "silent":
+            raise pipeline.Problem("no music")
+        if vid == "broken":
+            raise ValueError("broken")
+        if vid == "crash":
+            os._exit(3)
+        report("read")
+        report(None)
+    pipeline.process = process
+    work._work(line)
+
+
+def test_server_never_loads_the_ai():
+    import subprocess
+    code = "import app, sys; print([m for m in ('torch', 'torchaudio', 'faster_whisper', 'audio_separator') if m in sys.modules])"
+    r = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parent.parent, capture_output=True, text=True, check=True)
+    assert r.stdout.strip() == "[]"

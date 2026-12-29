@@ -100,6 +100,7 @@
   "Unknown emoji.": "अनजान इमोजी।",
   "The lyrics are too long for this recording": "इस रिकॉर्डिंग के लिए बोल बहुत लंबे हैं",
   "The graphics card ran out of memory. Close other apps that use it and try again.": "ग्राफ़िक्स कार्ड की मेमोरी खत्म हो गई। इसे इस्तेमाल करने वाले दूसरे ऐप बंद करके फिर कोशिश करें।",
+  "The program that prepares songs has stopped. Perhaps the memory of this PC was full. Close other apps and try again.": "गाने तैयार करने वाला प्रोग्राम बंद हो गया। शायद इस पीसी की मेमोरी भर गई थी। दूसरे ऐप बंद करें और फिर से कोशिश करें।",
   "Something went wrong: {0}": "कुछ गड़बड़ हो गई: {0}",
   "Choose files": "फ़ाइलें चुनें",
   "or drop music and videos here": "या संगीत और वीडियो यहाँ छोड़ें",

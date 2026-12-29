@@ -100,6 +100,7 @@
   "Unknown emoji.": "رمز تعبيري غير معروف.",
   "The lyrics are too long for this recording": "الكلمات أطول من هذا التسجيل",
   "The graphics card ran out of memory. Close other apps that use it and try again.": "نفدت ذاكرة بطاقة الرسومات. أغلق البرامج الأخرى التي تستخدمها ثم حاول مجددًا.",
+  "The program that prepares songs has stopped. Perhaps the memory of this PC was full. Close other apps and try again.": "توقف البرنامج الذي يجهّز الأغاني. ربما كانت ذاكرة هذا الكمبيوتر ممتلئة. أغلق التطبيقات الأخرى وحاول مرة أخرى.",
   "Something went wrong: {0}": "حدث خطأ ما: {0}",
   "Choose files": "اختيار ملفات",
   "or drop music and videos here": "أو أفلت الموسيقى والفيديو هنا",

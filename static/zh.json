@@ -100,6 +100,7 @@
   "Unknown emoji.": "未知表情。",
   "The lyrics are too long for this recording": "歌词对这段录音来说太长了",
   "The graphics card ran out of memory. Close other apps that use it and try again.": "显卡内存不足。请关闭其他占用显卡的程序后重试。",
+  "The program that prepares songs has stopped. Perhaps the memory of this PC was full. Close other apps and try again.": "准备歌曲的程序已停止。可能是这台电脑的内存已满。请关闭其他应用后重试。",
   "Something went wrong: {0}": "出错了：{0}",
   "Choose files": "选择文件",
   "or drop music and videos here": "或把音乐和视频拖到这里",

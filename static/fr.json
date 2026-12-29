@@ -100,6 +100,7 @@
   "Unknown emoji.": "Émoji inconnu.",
   "The lyrics are too long for this recording": "Les paroles sont trop longues pour cet enregistrement",
   "The graphics card ran out of memory. Close other apps that use it and try again.": "La carte graphique manque de mémoire. Ferme les autres programmes qui l'utilisent et réessaie.",
+  "The program that prepares songs has stopped. Perhaps the memory of this PC was full. Close other apps and try again.": "Le programme qui prépare les chansons s'est arrêté. La mémoire de ce PC était peut-être pleine. Ferme d'autres applications et réessaie.",
   "Something went wrong: {0}": "Un problème est survenu : {0}",
   "Choose files": "Choisir des fichiers",
   "or drop music and videos here": "ou dépose ici de la musique et des vidéos",

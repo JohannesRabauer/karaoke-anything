@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import queue
 import re
 import secrets
@@ -17,6 +18,9 @@ from typing import Literal
 from urllib.parse import unquote
 from uuid import uuid4
 
+# Before numpy is loaded: it would set aside half a gigabyte for calculations with many threads, which nothing here needs.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import uvicorn
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -26,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 import align
 import lyrics
 import pipeline
+import work
 from pipeline import SONGS, Problem
 from turns import Turns
 
@@ -36,7 +41,6 @@ MEDIA = {".flac": "audio/flac", ".mp4": "video/mp4", ".jpg": "image/jpeg"}
 
 jobs = {}             # song id -> {stage, title, error, since}
 todo = queue.Queue()
-gpu = threading.Lock()
 MAX_WAITING = 20
 party = {"url": None, "qr": None}     # address for guests
 changed = threading.Event()      # the queue, or a key in it
@@ -58,6 +62,7 @@ def tell(**event):
 
 
 def worker():
+    helper = work.Helper()
     while True:
         vid = todo.get()
         job = jobs[vid]
@@ -67,8 +72,7 @@ def worker():
                 job.update(stage=stage, since=time.time())
 
         try:
-            with gpu:
-                pipeline.process(vid, report)
+            helper.prepare(vid, report)
             jobs.pop(vid, None)
             pace.cache_clear()
             tell(type="songs")
@@ -81,7 +85,8 @@ def worker():
                 if "out of memory" in str(e) else f"Something went wrong: {e}"
             job.update(stage="failed", error=text[:300])
         finally:
-            pipeline.free_gpu()
+            if todo.empty() or job["stage"] == "failed":      # gives its memory back
+                helper.close()
             if job["stage"] == "failed":      # don't leave half a song and its large wav files behind
                 shutil.rmtree(SONGS / vid, ignore_errors=True)
                 turns.drop(vid)
