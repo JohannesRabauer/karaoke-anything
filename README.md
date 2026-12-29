@@ -160,13 +160,14 @@ short demo song.
 | `mend.py` | corrects published lyrics where the recording differs from them |
 | `turns.py` | who sings what next |
 | `beats.py` | finds the beats the crowd waves to |
+| `work.py` | prepares songs in a program of its own, which gives its memory back when it is done |
 | `picture.py` | finds videos that are only a still picture |
 | `launcher/` | the Windows program, which unpacks and starts all of this |
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
 | `static/old/` | the same pages converted for older browsers, such as those in TVs. Made by `tools/old/build.cjs`, so run that after a change in `static/` |
 | `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
 
-Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.4` that matches the version in `pyproject.toml`
+Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.5` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
 builds them on your own PC and needs [Go](https://go.dev).
 

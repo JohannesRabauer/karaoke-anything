@@ -1,3 +1,10 @@
+**New in 1.2.4**
+
+- **Needs far less memory.** The app used to keep several gigabytes after its first song, until it was closed. Now it gives them back as soon as no more songs are waiting. Preparing a song still takes several gigabytes for a few minutes.
+- **Lyrics that match your recording.** Where published lyrics differ from what is sung, the app adds what is missing and takes out what is not sung. This only concerns songs whose lyrics were looked up online. Added lines are written down by ear and can contain mistakes.
+- **A stage for still pictures.** If a video only shows one picture, or there is no video, one of the stages takes over. The video returns as soon as it moves, or when you pick it yourself.
+- Songs you already have are updated by themselves after the start. Lyrics you chose or corrected stay as they are.
+
 **New in 1.2.3**
 
 - **A finished song waits in the songbook** instead of starting to play by itself.
