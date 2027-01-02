@@ -20,7 +20,7 @@ import make_demo
 
 shutil.rmtree(OUT, ignore_errors=True)
 shutil.copytree(ROOT / "site", OUT, dirs_exist_ok=True)
-for name in ("show.js", "sync.js", "words.js", "i18n.js", "style.css", "bricolage.woff2", "bricolage-OFL.txt"):
+for name in ("show.js", "sync.js", "words.js", "notes.js", "i18n.js", "style.css", "bricolage.woff2", "bricolage-OFL.txt"):
     shutil.copy2(ROOT / "static" / name, OUT)
 # The app speaks more languages than the website.
 spoken = ["en"] + sorted(p.stem for p in (ROOT / "site").glob("??.json"))

@@ -55,5 +55,22 @@
 "Applause between songs.": "Applaus zwischen den Songs.",
 "A short break shows how loud the crowd was, while the next song is already loaded.": "Eine kurze Pause zeigt, wie laut das Publikum war. Der nächste Song ist dann schon geladen.",
 "What if a song is too high for me?": "Und wenn mir ein Song zu hoch ist?",
-"Move it up or down by up to six semitones, at the same speed. The app remembers the key for each song.": "Dann verschiebst du ihn um bis zu sechs Halbtöne nach oben oder unten, bei gleichem Tempo. Die App merkt sich die Tonart für jeden Song."
+"Move it up or down by up to six semitones, at the same speed. The app remembers the key for each song.": "Dann verschiebst du ihn um bis zu sechs Halbtöne nach oben oder unten, bei gleichem Tempo. Die App merkt sich die Tonart für jeden Song.",
+"Play and learn": "Spielen und lernen",
+"Rather play than sing?": "Lieber spielen als singen?",
+"Perform:": "Auftreten:",
+"say what you do yourself: sing, drum, play guitar, or all of it. The song plays the rest.": "Sag, was du selbst machst: singen, trommeln, Gitarre spielen oder alles zusammen. Den Rest spielt der Song.",
+"Learn:": "Lernen:",
+"see what to play next, slow the song down to half the speed, and repeat the hard part until it works.": "Sieh, was du als Nächstes spielst, bremse den Song bis auf halbes Tempo und wiederhole die schwere Stelle, bis sie sitzt.",
+"Coming with the next Windows version. Until then you can run it from the source code on GitHub. The app writes the notes down by ear, so expect some mistakes.": "Kommt mit der nächsten Windows-Version. Bis dahin kannst du es mit dem Quellcode auf GitHub starten. Die App schreibt die Noten nach Gehör auf, rechne also mit einigen Fehlern.",
+"What do you want to learn?": "Was willst du lernen?",
+"Drums": "Schlagzeug",
+"Guitar": "Gitarre",
+"Singing": "Gesang",
+"Notes move towards a yellow line": "Noten bewegen sich auf eine gelbe Linie zu",
+"Cymbals": "Becken",
+"Toms": "Toms",
+"Snare": "Snare",
+"Kick": "Bassdrum",
+"No notes were found for this part.": "Für diesen Teil wurden keine Noten gefunden."
 }

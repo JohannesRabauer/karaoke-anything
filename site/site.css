@@ -56,6 +56,10 @@ main a,footer a{color:inherit}
 .wall span{position:absolute;inset:auto 0 0;padding:4rem 1.5rem 1.3rem;background:linear-gradient(transparent,#000d 65%);line-height:1.35}
 .wall b{display:block;font-size:1.6rem;font-weight:800}
 
+.learn{padding:clamp(4rem,10vw,8.5rem) var(--gut);display:grid;grid-template-columns:5fr 7fr;gap:clamp(2rem,6vw,6rem);align-items:center}
+.learn>div{display:grid;gap:1.2rem;min-width:0}.learn h2{margin-bottom:.6rem}.learn p{font-size:1.25rem;max-width:36rem}.learn p b{color:var(--spot)}.learn p.small{font-size:1rem;color:var(--quiet)}
+#score{width:100%;height:clamp(17rem,32vw,27rem);display:block}
+
 .party{position:relative;background:var(--curtain);display:grid;grid-template-columns:minmax(17rem,24rem) 1fr;gap:clamp(2.5rem,8vw,8rem);align-items:center;padding:clamp(4rem,10vw,8rem) var(--gut) clamp(9rem,17vw,14rem);overflow:hidden}
 #rain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .phone{position:relative;background:var(--ground);border:.6rem solid #05090b;border-radius:2.4rem;padding:2.4rem 1.4rem 1.4rem;display:grid;gap:1.4rem;transform:rotate(-3deg);box-shadow:0 2rem 3rem #0005}
@@ -83,7 +87,7 @@ details{border-top:1px solid var(--line)}details p{padding-bottom:1.4rem;max-wid
 footer{border-top:1px solid var(--line);padding:2rem var(--gut) 3rem;display:grid;grid-template-columns:1fr 2fr;gap:1rem 3rem;font-size:1rem;color:var(--quiet)}
 
 @media(max-width:860px){
-  .desk,.lane,.party,.why,.ask,footer{grid-template-columns:1fr}
+  .desk,.lane,.learn,.party,.why,.ask,footer{grid-template-columns:1fr}
   #lanes{margin-right:0}.lane{gap:.6rem}
   .party{justify-items:start}.phone{justify-self:center;order:2;width:min(100%,22rem)}
   .wall button:nth-child(n){grid-column:1/-1;height:64vw}

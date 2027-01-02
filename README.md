@@ -1,7 +1,8 @@
 # Karaoke Anything
 
 **Drop in a song or music video. Two or three minutes later, sing along to it.** The singer is gone, the lyrics light
-up letter by letter, and a choir of cats lip-syncs to the voice that was removed. It all runs on your own PC.
+up letter by letter, and a choir of cats lip-syncs to the voice that was removed. You can also take over the drums or the
+guitar, and learn them from their notes. It all runs on your own PC.
 
 ![A choir of cats, a disco, a comic page and a singing planet perform a song while its lyrics light up](docs/preview.gif)
 
@@ -70,6 +71,8 @@ singer back quietly when you need help, and *Fix lyrics* swaps or edits the text
 
 **Too high for you?** *Show* → *Key* moves the song up or down by up to six semitones, at the same speed. The song goes
 on in the old key until the new one is ready, which takes 10 to 15 seconds. The app remembers the key for each song.
+
+*New, and not in the Windows download 1.2.4 yet: to play or learn drums and guitar, [run the app from source](#run-from-source).*
 
 **Want to play instead of sing?** Under *Perform*, tick what you do yourself: singing, drums, guitar, or several of them.
 The song plays the rest. A slider for each part brings the original back quietly when you need help.

@@ -50,7 +50,7 @@ export class Notes {
     const { pen } = this, names = Object.keys(LANES), high = v.h / names.length;
     this.due(v);
     names.forEach((name, i) => {
-      const [label, color] = LANES[name], hits = this.data.drums[name], y = high * (i + .5), size = Math.min(high * .36, v.rem * 1.7);
+      const [label, color] = LANES[name], hits = this.data.drums[name], y = high * (i + .5), size = Math.min(high * .36, v.rem * 1.7, v.w * .034);
       pen.fillStyle = LINE; pen.fillRect(0, y - .5, v.w, 1);
       let last = 9;
       for (let k = first(hits, n => n[0] > v.from); k < hits.length && hits[k][0] < v.to; k++) {

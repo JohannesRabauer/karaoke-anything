@@ -1460,7 +1460,7 @@
           const { pen: pen2 } = this, names = Object.keys(LANES), high = v.h / names.length;
           this.due(v);
           names.forEach((name2, i) => {
-            const [label, color] = LANES[name2], hits = this.data.drums[name2], y = high * (i + 0.5), size = Math.min(high * 0.36, v.rem * 1.7);
+            const [label, color] = LANES[name2], hits = this.data.drums[name2], y = high * (i + 0.5), size = Math.min(high * 0.36, v.rem * 1.7, v.w * 0.034);
             pen2.fillStyle = LINE;
             pen2.fillRect(0, y - 0.5, v.w, 1);
             let last = 9;

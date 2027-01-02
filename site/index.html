@@ -22,7 +22,7 @@
 <a class="skip" href="#what">Skip to content</a>
 <header class="head">
   <a class="name" href="./"><img src="icon.png" alt="" width="40" height="40">Karaoke Anything</a>
-  <nav aria-label="Main"><a href="#what">What it does</a><a href="#party-mode">Party</a><a href="#why">Why</a><a href="https://github.com/JohannesRabauer/karaoke-anything">GitHub</a></nav>
+  <nav aria-label="Main"><a href="#what">What it does</a><a href="#play">Play and learn</a><a href="#party-mode">Party</a><a href="#why">Why</a><a href="https://github.com/JohannesRabauer/karaoke-anything">GitHub</a></nav>
 </header>
 
 <main>
@@ -68,6 +68,17 @@
     <button data-stage="comic" data-look="slam"><img src="comic.webp" alt="Comic rays with a BAM! burst" loading="lazy" width="960" height="540"><span><b>Comic</b> BAM! Every fourth beat hits back.</span></button>
     <button data-stage="space" data-look="ball"><img src="space.webp" alt="A singing planet with rings among the stars" loading="lazy" width="960" height="540"><span><b>Space opera</b> Starring a planet with a big voice.</span></button>
   </div>
+</section>
+
+<section id="play" class="learn">
+  <div>
+    <h2>Rather play than sing?</h2>
+    <p><b>Perform:</b> say what you do yourself: sing, drum, play guitar, or all of it. The song plays the rest.</p>
+    <p><b>Learn:</b> see what to play next, slow the song down to half the speed, and repeat the hard part until it works.</p>
+    <p class="small">Coming with the next Windows version. Until then you can run it from the source code on GitHub. The app writes the notes down by ear, so expect some mistakes.</p>
+  </div>
+  <div class="use"><div class="picks" id="parts" role="group" aria-label="What do you want to learn?"><button value="drums" aria-pressed="true">Drums</button><button value="guitar" aria-pressed="false">Guitar</button><button value="voice" aria-pressed="false">Singing</button></div>
+    <canvas id="score" role="img" aria-label="Notes move towards a yellow line"></canvas></div>
 </section>
 
 <section id="party-mode" class="party">

@@ -1,8 +1,10 @@
 import { Ears, Party, SCENES } from "./show.js";
 import { SoundClock } from "./sync.js";
 import { Words } from "./words.js";
+import { Notes } from "./notes.js";
 import { t, translatePage } from "./i18n.js";
 
+const headlines = [...document.querySelectorAll("#title .lyric")].map(line => line.textContent);      // before their words are translated one by one
 translatePage();
 document.documentElement.classList.add("js");
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -10,9 +12,9 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const stage = $("#stage"), scene = $("#scene"), pen = scene.getContext("2d"), party = new Party($("#party"));
 
 /* The headline is the first line of lyrics. */
-$("#title").replaceChildren(...[...$("#title").children].flatMap(line => {
+$("#title").replaceChildren(...headlines.flatMap(line => {
   const d = Object.assign(document.createElement("span"), { className: "lyric" });
-  for (const word of t(line.textContent).split(" ")) { const w = Object.assign(document.createElement("span"), { className: "w", textContent: word }); w.dataset.t = word; d.append(d.childNodes.length ? " " : "", w); }
+  for (const word of t(line).split(" ")) { const w = Object.assign(document.createElement("span"), { className: "w", textContent: word }); w.dataset.t = word; d.append(d.childNodes.length ? " " : "", w); }
   return [d, " "];
 }));
 const title = $$("#title .w"), first = $$("#title .lyric:first-child .w").length;
@@ -114,6 +116,30 @@ songData.then(({ peaks, from, to, lines }) => {
   }
 }).catch(() => { });
 new IntersectionObserver(([e], me) => { if (e.isIntersecting) { e.target.classList.add("apart"); me.disconnect(); } }, { threshold: .45 }).observe($("#lanes"));
+
+/* ---------- notes to learn, drawn by the app's own code: the same four bars again and again ---------- */
+const score = new Notes($("#score")), BARS = 8;
+const again = list => [-1, 0, 1, 2].flatMap(n => list.map(([a, ...rest]) => [a + n * BARS, ...rest])).sort((a, b) => a[0] - b[0]);
+const spans = list => [-1, 0, 1, 2].flatMap(n => list.map(([a, b, what]) => [a + n * BARS, b + n * BARS, what]));
+score.set({
+  drums: {
+    cymbals: again(Array.from({ length: 32 }, (_, i) => [i / 4, i % 2 ? .5 : .8])), toms: again([[7, 1], [7.25, .8], [7.5, 1]]),
+    snare: again([.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.75].map(a => [a, 1])), kick: again([0, 1, 1.25, 2, 3, 3.25, 4, 5, 5.25, 6].map(a => [a, 1])),
+  },
+  chords: spans([[0, 2, "C"], [2, 3, "F"], [3, 4, "C"], [4, 5, "F"], [5, 6, "C"], [6, 7, "G"], [7, 8, "C"]]),
+  voice: spans([60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60, 0].map((n, i) => [i / 2, i / 2 + (i % 8 === 6 ? .95 : .42), n]).filter(n => n[2])),
+});
+let lesson = "drums", scoring = 0, shown = false;
+function practise() {
+  scoring = 0;
+  score.draw(calm.matches ? 2.1 : performance.now() / 1000 % BARS, lesson, 0, null);
+  if (shown && !document.hidden && !calm.matches) scoring = requestAnimationFrame(practise);
+}
+const practice = () => { scoring ||= requestAnimationFrame(practise); };
+$("#parts").onclick = e => { if (!e.target.value) return; lesson = e.target.value; for (const b of $$("#parts button")) b.setAttribute("aria-pressed", b.value === lesson); practice(); };
+new IntersectionObserver(([e]) => { shown = e.isIntersecting; practice(); }).observe($("#score"));
+new ResizeObserver(practice).observe($("#score"));
+document.addEventListener("visibilitychange", practice);
 
 /* ---------- emojis from the phone ---------- */
 const rain = new Party($("#rain")), section = $(".party");
