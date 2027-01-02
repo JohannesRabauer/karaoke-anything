@@ -1,4 +1,4 @@
-"""Karaoke web server. Run with `python app.py`, add --lan to let phones and TVs at home connect."""
+"""Karaoke web server. Run with `python app.py`, add --lan to let other devices at home connect."""
 import argparse
 import asyncio
 import json
@@ -43,7 +43,7 @@ jobs = {}             # song id -> {stage, title, error, since}
 splits = {}           # the same for finished songs whose instruments are taken apart. If that fails, the song must stay.
 todo = queue.Queue()  # (what to do, song id)
 MAX_WAITING = 20
-party = {"url": None, "qr": None}     # address for guests
+server = None         # the running Server, which knows whether other devices may connect
 changed = threading.Event()      # the queue, or a key in it
 turns = Turns()       # the songs that were picked, in the order they will be sung
 show = {"id": None}   # what the main screen is playing, so that phones can follow it
@@ -305,6 +305,16 @@ def put_settings(online: bool = Body(embed=True)):
     return pipeline.settings(online=online)
 
 
+@app.put("/api/network", dependencies=[Depends(this_pc)])
+async def put_network(lan: bool = Body(embed=True)):
+    """Lets the other devices at home in, or only this PC. It stays like that after the next start."""
+    if lan != bool(server.door):
+        await server.open() if lan else server.close()
+    pipeline.settings(lan=lan)
+    tell(type="next")
+    return {"address": server.address}
+
+
 @app.delete("/api/songs/{vid}", dependencies=[Depends(host_only)])
 def remove(vid: str):
     f = folder_of(vid)
@@ -427,17 +437,23 @@ def waiting(s, address):
 
 @app.get("/api/party")
 def get_party(request: Request):
-    return {**party, "next": [waiting(s, request.client.host) for s in list(turns.songs)]}
+    url = server and server.address
+    return {"address": url, "url": url and url + "/remote", "qr": url and code(url + "/remote"), "next": [waiting(s, request.client.host) for s in list(turns.songs)]}
 
 
 @app.get("/api/host", dependencies=[Depends(this_pc)])
 def host_link():
     """The link that makes a phone the remote control. The key stands behind the #, so it is never sent by accident."""
-    if not party["url"]:
+    if not (server and server.address):
         return {"url": None}
+    url = f"{server.address}/remote#host={host_key()}"
+    return {"url": url, "qr": code(url)}
+
+
+@lru_cache(4)
+def code(url):
     import segno
-    url = f"{party['url']}#host={host_key()}"
-    return {"url": url, "qr": segno.make(url).svg_inline(border=1, omitsize=True)}
+    return segno.make(url).svg_inline(border=1, omitsize=True)
 
 
 @app.post("/api/next")
@@ -599,9 +615,52 @@ def network_address():
             return socket.gethostname()
 
 
+class Server(uvicorn.Server):
+    """Serves this PC, and through a second door the other devices at home. That one can be opened and closed at any time."""
+
+    def __init__(self, port, lan=False):
+        super().__init__(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", timeout_graceful_shutdown=2))
+        self.lan, self.door = lan, None
+
+    @property
+    def address(self):
+        return f"http://{network_address()}:{self.config.port}" if self.door else None
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets)
+        if self.lan:
+            try:
+                await self.open()
+            except Problem as e:
+                print(e, flush=True)
+
+    async def open(self):
+        def connection():
+            return self.config.http_protocol_class(config=self.config, server_state=self.server_state, app_state=self.lifespan.state)
+        for host in ("0.0.0.0", network_address()):      # all networks at once works on Windows only
+            try:
+                self.door = await asyncio.get_running_loop().create_server(connection, host, self.config.port)
+                break
+            except OSError:
+                pass
+        else:
+            raise Problem("Other devices can't be let in. Is this PC connected to a network?")
+        self.servers.append(self.door)
+        print(f"Other devices in this network can use the app at {self.address}", flush=True)
+
+    def close(self):
+        self.servers.remove(self.door)
+        self.door.close()
+        self.door = None
+        for c in list(self.server_state.connections):      # and whoever is still inside
+            if c.client and c.client[0] != "127.0.0.1":
+                c.transport.close()
+
+
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--lan", action="store_true", help="allow other devices on your network")
+    a.add_argument("--local", action="store_true", help="allow only this PC, whatever was chosen in the app")
     a.add_argument("--port", type=int, default=8765)
     a.add_argument("--open", action="store_true", help="open the browser")
     o = a.parse_args()
@@ -620,11 +679,6 @@ if __name__ == "__main__":
     if o.open:
         import webbrowser
         threading.Timer(1.5, webbrowser.open, [f"http://localhost:{o.port}"]).start()
-    if o.lan:
-        import segno
-        party["url"] = f"http://{network_address()}:{o.port}/remote"
-        party["qr"] = segno.make(party["url"]).svg_inline(border=1, omitsize=True)
-        print(f"Guests on your Wi-Fi can join at {party['url']}")
     print(f"Karaoke is running at http://localhost:{o.port}  (Ctrl+C stops it)", flush=True)
-    uvicorn.run(app, host="0.0.0.0" if o.lan else "127.0.0.1", port=o.port, log_level="warning",
-                timeout_graceful_shutdown=2)
+    server = Server(o.port, lan=o.lan or not o.local and pipeline.settings().get("lan", False))
+    server.run()

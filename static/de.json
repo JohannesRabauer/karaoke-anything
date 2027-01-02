@@ -217,5 +217,10 @@
   "Hi-hat": "Hi-Hat",
   "Crash": "Crash",
   "Ride": "Ride",
-  "Tom {0}": "Tom {0}"
+  "Tom {0}": "Tom {0}",
+  "Home server": "Heimserver",
+  "Let other devices in this network use the app": "Andere Geräte in diesem Netzwerk dürfen die App benutzen",
+  "Open this address on another PC, a tablet or a TV:": "Öffne diese Adresse auf einem anderen PC, Tablet oder Fernseher:",
+  "There is no password, so use this at home only. This PC has to stay on. If the address doesn't open, allow Python in the Windows firewall.": "Es gibt kein Passwort, also nur zu Hause benutzen. Dieser PC muss anbleiben. Öffnet sich die Adresse nicht, erlaube Python in der Windows-Firewall.",
+  "Other devices can't be let in. Is this PC connected to a network?": "Andere Geräte können nicht dazukommen. Ist dieser PC mit einem Netzwerk verbunden?"
 }

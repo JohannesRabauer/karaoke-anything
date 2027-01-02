@@ -41,8 +41,8 @@ func say(english, deutsch string) string {
 func askParty() string {
 	const yesNoCancel, question, foreground = 0x3, 0x20, 0x10000
 	text, _ := syscall.UTF16PtrFromString(say(
-		"Let phones on your Wi-Fi join in?\n\nYes: guests can add songs and throw emojis on stage. Use this on your home network only.\nNo: only this PC.",
-		"Sollen Handys in deinem WLAN mitmachen?\n\nJa: Gäste können Songs hinzufügen und Emojis auf die Bühne werfen. Nur im Heimnetz benutzen.\nNein: nur dieser PC."))
+		"Let other devices in your network use the app, too?\n\nYes: this PC becomes a home server for your other PCs, TVs and phones. Guests can add songs and throw emojis on stage. Use this on your home network only.\nNo: only this PC. You can change it on the home page at any time.",
+		"Dürfen auch andere Geräte in deinem Netzwerk die App benutzen?\n\nJa: Dieser PC wird zum Heimserver für deine anderen PCs, Fernseher und Handys. Gäste können Songs hinzufügen und Emojis auf die Bühne werfen. Nur im Heimnetz benutzen.\nNein: nur dieser PC. Das kannst du auf der Startseite jederzeit ändern."))
 	title, _ := syscall.UTF16PtrFromString("Karaoke Anything")
 	r, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(
 		0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), yesNoCancel|question|foreground)
@@ -115,6 +115,8 @@ func run() error {
 		switch askParty() {
 		case "yes":
 			args = []string{"--lan"}
+		case "no":
+			args = []string{"--local"}
 		case "cancel":
 			return nil
 		}

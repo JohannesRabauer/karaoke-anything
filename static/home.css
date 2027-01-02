@@ -49,6 +49,8 @@ body{background:radial-gradient(60rem 34rem at 50% -12rem,#1b4a56,#0b202700) no-
 #start{width:100%;margin-top:.8rem;min-height:3.1rem;font-size:1.05rem}
 #me{display:block;color:var(--quiet)}#me input{display:block;width:100%;margin-top:.3rem}
 
+#network label{display:flex;gap:.7rem;align-items:start;cursor:pointer}#network input{flex:none;width:1.3rem;height:1.3rem;margin:.1rem 0 0;accent-color:var(--spot)}
+#network p{margin:.9rem 0 .1rem}#network a{color:var(--spot);font-weight:700;font-size:1.25rem;overflow-wrap:anywhere}#network small{display:block;margin-top:.6rem;color:var(--quiet);font-size:.95rem}
 #join{display:flex;gap:1.2rem;align-items:center}#join p{margin:0 0 .3rem}#join h2{margin:0 0 .3rem!important}
 #qr{background:#fff;border-radius:.7rem;padding:.6rem;flex:none;width:10.5rem}#qr svg{display:block;width:100%;height:auto}
 #join-url{color:var(--spot);overflow-wrap:anywhere}#host-code{background:var(--line);margin-top:.7rem;min-height:2.75rem}
@@ -62,7 +64,7 @@ body{background:radial-gradient(60rem 34rem at 50% -12rem,#1b4a56,#0b202700) no-
 }
 @media(max-width:999px){
   .player :is(#middle,#side){display:contents}
-  .player #queue{order:2}.player #book{order:3}.player #join{order:4}.player #online{order:5}
+  .player #queue{order:2}.player #book{order:3}.player #network{order:4}.player #join{order:5}.player #online{order:6}
   .guest :is(#middle,#side){display:grid;gap:1.5rem}
 }
 @media(min-width:600px) and (max-width:999px){#home{padding-inline:2rem}}

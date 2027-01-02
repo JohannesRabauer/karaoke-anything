@@ -2478,6 +2478,9 @@
           const p = yield api("party").catch(() => null);
           if (!p) return;
           $("#join").hidden = !p.url;
+          $("#network input").checked = !!p.address;
+          $("#network div").hidden = !p.address;
+          $("#address").textContent = ($("#address").href = p.address || "").replace(/^http:\/\/|\/$/g, "");
           if (p.url && !$("#qr").dataset.host) {
             $("#qr").innerHTML = p.qr;
             $("#join-url").textContent = $("#join-url").href = p.url;
@@ -2511,7 +2514,11 @@
         ctx.resume();
         skip();
       };
-      if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) $("#host-code").hidden = false;
+      if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) $("#host-code").hidden = $("#network").hidden = false;
+      $("#network input").onchange = (e) => api("network", "PUT", { lan: e.target.checked }).then(guests, (err) => {
+        e.target.checked = !e.target.checked;
+        sorry(err);
+      });
       $("#host-code").onclick = () => __async(null, null, function* () {
         const box2 = $("#qr"), on = !box2.dataset.host;
         if (on) {

@@ -1,4 +1,6 @@
 import importlib
+import json
+import socket
 import sys
 from pathlib import Path
 
@@ -266,3 +268,43 @@ def test_a_failed_split_keeps_the_song(host, monkeypatch):
         module.worker()
     assert host.get(f"/api/songs/{DEMO}/parts").json()["error"] == "no luck"
     assert host.get(f"/api/songs/{DEMO}").status_code == 200 and (pipeline.SONGS / DEMO / "vocals.flac").exists()
+
+
+def test_other_devices_are_let_in_and_out(app):
+    import asyncio
+    import threading
+    import time
+    import urllib.error
+    import urllib.request
+    module = sys.modules["app"]
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    module.server = server = module.Server(port)
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True)
+    thread.start()
+
+    def ask(host, path="party", **body):
+        r = urllib.request.Request(f"http://{host}:{port}/api/{path}", json.dumps(body).encode() if body else None,
+                                   {"Content-Type": "application/json"}, method="PUT" if body else "GET")
+        return json.load(urllib.request.urlopen(r, timeout=5))
+    try:
+        while not server.started:
+            time.sleep(.05)
+        home = module.network_address()
+        assert ask("127.0.0.1")["address"] is None
+        with pytest.raises(OSError):
+            ask(home)
+        for _ in range(2):      # again and again
+            assert ask("127.0.0.1", "network", lan=True) == {"address": f"http://{home}:{port}"}
+            assert ask("127.0.0.1", "network", lan=True)["address"]      # twice is no harm
+            assert ask(home)["url"] == f"http://{home}:{port}/remote" and module.pipeline.settings()["lan"] is True
+            with pytest.raises(urllib.error.HTTPError, match="403"):      # only this PC may decide
+                ask(home, "network", lan=False)
+            assert ask("127.0.0.1", "network", lan=False) == {"address": None} and module.pipeline.settings()["lan"] is False
+            with pytest.raises(OSError):
+                ask(home)
+    finally:
+        server.should_exit = True
+        thread.join(10)
+        module.server = None

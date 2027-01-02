@@ -467,6 +467,8 @@ async function guests() {
   const p = await api("party").catch(() => null);
   if (!p) return;
   $("#join").hidden = !p.url;
+  $("#network input").checked = !!p.address; $("#network div").hidden = !p.address;
+  $("#address").textContent = ($("#address").href = p.address || "").replace(/^http:\/\/|\/$/g, "");
   if (p.url && !$("#qr").dataset.host) { $("#qr").innerHTML = p.qr; $("#join-url").textContent = $("#join-url").href = p.url; }
   const first = p.next.find(s => s.ready), line = first ? t("Next: {0}", entry(first)) : "";
   if (p.next.length > nextUp.length && !stage.hidden) wake();      // somebody picked a song: let it be seen
@@ -482,7 +484,8 @@ async function guests() {
 }
 $("#start").onclick = () => { audio(); ctx.resume(); skip(); };
 /* The host's phone. Its code is only shown on request, since it lets a phone pause, skip and remove. */
-if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) $("#host-code").hidden = false;
+if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) $("#host-code").hidden = $("#network").hidden = false;
+$("#network input").onchange = e => api("network", "PUT", { lan: e.target.checked }).then(guests, err => { e.target.checked = !e.target.checked; sorry(err); });
 $("#host-code").onclick = async () => {
   const box = $("#qr"), on = !box.dataset.host;
   if (on) { const h = await api("host").catch(sorry); if (!h?.url) return; box.dataset.host = 1; box.innerHTML = h.qr; $("#join-url").textContent = t("Only for the host's phone"); $("#join-url").removeAttribute("href"); }

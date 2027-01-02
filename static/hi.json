@@ -210,5 +210,10 @@
   "Hi-hat": "हाई-हैट",
   "Crash": "क्रैश",
   "Ride": "राइड",
-  "Tom {0}": "टॉम {0}"
+  "Tom {0}": "टॉम {0}",
+  "Home server": "होम सर्वर",
+  "Let other devices in this network use the app": "इस नेटवर्क के दूसरे डिवाइस को ऐप इस्तेमाल करने दें",
+  "Open this address on another PC, a tablet or a TV:": "किसी दूसरे PC, टैबलेट या टीवी पर यह पता खोलें:",
+  "There is no password, so use this at home only. This PC has to stay on. If the address doesn't open, allow Python in the Windows firewall.": "कोई पासवर्ड नहीं है, इसलिए इसे सिर्फ़ घर पर इस्तेमाल करें। यह PC चालू रहना चाहिए। अगर पता न खुले, तो Windows फ़ायरवॉल में Python को अनुमति दें।",
+  "Other devices can't be let in. Is this PC connected to a network?": "दूसरे डिवाइस नहीं जुड़ सकते। क्या यह PC किसी नेटवर्क से जुड़ा है?"
 }

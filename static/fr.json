@@ -210,5 +210,10 @@
   "Hi-hat": "Charleston",
   "Crash": "Crash",
   "Ride": "Ride",
-  "Tom {0}": "Tom {0}"
+  "Tom {0}": "Tom {0}",
+  "Home server": "Serveur domestique",
+  "Let other devices in this network use the app": "Autoriser les autres appareils de ce réseau à utiliser l'appli",
+  "Open this address on another PC, a tablet or a TV:": "Ouvre cette adresse sur un autre PC, une tablette ou une télé :",
+  "There is no password, so use this at home only. This PC has to stay on. If the address doesn't open, allow Python in the Windows firewall.": "Il n'y a pas de mot de passe, alors utilise-le seulement chez toi. Ce PC doit rester allumé. Si l'adresse ne s'ouvre pas, autorise Python dans le pare-feu Windows.",
+  "Other devices can't be let in. Is this PC connected to a network?": "Les autres appareils ne peuvent pas se connecter. Ce PC est-il connecté à un réseau ?"
 }

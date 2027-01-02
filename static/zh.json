@@ -210,5 +210,10 @@
   "Hi-hat": "踩镲",
   "Crash": "碎音镲",
   "Ride": "叮叮镲",
-  "Tom {0}": "通鼓 {0}"
+  "Tom {0}": "通鼓 {0}",
+  "Home server": "家庭服务器",
+  "Let other devices in this network use the app": "允许此网络中的其他设备使用本应用",
+  "Open this address on another PC, a tablet or a TV:": "在其他电脑、平板或电视上打开此地址：",
+  "There is no password, so use this at home only. This PC has to stay on. If the address doesn't open, allow Python in the Windows firewall.": "没有密码，请仅在家中使用。这台电脑必须保持开机。如果地址打不开，请在 Windows 防火墙中允许 Python。",
+  "Other devices can't be let in. Is this PC connected to a network?": "无法让其他设备连接。这台电脑已连接网络吗？"
 }

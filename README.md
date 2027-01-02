@@ -117,11 +117,14 @@ corrections are welcome. To add another language, translate
 
 <img src="docs/remote.jpg" alt="Phone page with the queue, a file picker and emoji buttons" width="220" align="right">
 
-When the app starts, it asks whether phones on your Wi-Fi may join. Answer *Yes*, and the home page shows a QR code.
+**As a home server:** tick *Let other devices in this network use the app* on the home page. It then shows the address to
+open on your other PCs, tablets and TVs, and a QR code for phones. You can untick it at any time, and the app remembers it
+for the next start. From source, `start-party.bat` always starts it that way, and the `.exe` asks.
+
 Guests scan it to pick songs, add their own from their phones, and throw emojis on stage. They need no app, just a browser.
 
 *Sing along on this phone* shows the picture and the lyrics on their phone too, in time with the main screen; the sound
-stays on the main screen. A TV or tablet can open the player too, at the same address without `/remote`. Browsers from about 2018 on work.
+stays on the main screen. A TV, tablet or PC can open the player too. Browsers from about 2018 on work.
 
 Everybody gets a turn before anybody gets a second one, and votes decide between songs of the same round. Songs can be
 picked while they are still being prepared. Between two songs there is a short break with the applause from the phones,

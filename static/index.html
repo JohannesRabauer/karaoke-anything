@@ -32,6 +32,12 @@
   </div>
   <div id="side">
   <section id="queue" class="card" hidden><h2>Up next</h2><ol></ol><button id="start" class="main">Start the first song</button></section>
+  <section id="network" class="card" hidden>
+    <h2>Home server</h2>
+    <label><input type="checkbox"> <span>Let other devices in this network use the app</span></label>
+    <div><p>Open this address on another PC, a tablet or a TV:</p><a id="address"></a>
+      <small>There is no password, so use this at home only. This PC has to stay on. If the address doesn't open, allow Python in the Windows firewall.</small></div>
+  </section>
   <section id="join" class="card" hidden>
     <div id="qr"></div>
     <div><h2>Let your guests join in</h2><p>Scan the code with a phone on the same Wi-Fi to pick songs and throw emojis on stage.</p><a id="join-url"></a><br><button id="host-code" hidden>Remote control for me</button></div>

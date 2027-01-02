@@ -210,5 +210,10 @@
   "Hi-hat": "الهاي هات",
   "Crash": "الكراش",
   "Ride": "الرايد",
-  "Tom {0}": "توم {0}"
+  "Tom {0}": "توم {0}",
+  "Home server": "خادم منزلي",
+  "Let other devices in this network use the app": "السماح للأجهزة الأخرى في هذه الشبكة باستخدام التطبيق",
+  "Open this address on another PC, a tablet or a TV:": "افتح هذا العنوان على حاسوب آخر أو جهاز لوحي أو تلفاز:",
+  "There is no password, so use this at home only. This PC has to stay on. If the address doesn't open, allow Python in the Windows firewall.": "لا توجد كلمة مرور، لذا استخدم هذا في المنزل فقط. يجب أن يبقى هذا الحاسوب قيد التشغيل. إذا لم يُفتح العنوان، فاسمح لـ Python في جدار حماية Windows.",
+  "Other devices can't be let in. Is this PC connected to a network?": "تعذّر السماح للأجهزة الأخرى. هل هذا الحاسوب متصل بشبكة؟"
 }
