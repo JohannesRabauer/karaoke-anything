@@ -33,7 +33,7 @@ def test_pages(page):
     assert len(p.found) > 5 and p.found - IGNORE - set(GERMAN) == set()
 
 
-@pytest.mark.parametrize("page", ["app.js", "remote.js", "upload.js", "jobs.js", "songbook.js", "use.js", "notes.js"])
+@pytest.mark.parametrize("page", ["app.js", "remote.js", "upload.js", "jobs.js", "songbook.js", "use.js", "notes.js", "kit.js"])
 def test_scripts(page):
     code = (STATIC / page).read_text("utf8")
     texts = set(re.findall(r'\bt\("(.+?)"[,)]', code))

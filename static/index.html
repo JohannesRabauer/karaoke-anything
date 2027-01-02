@@ -46,6 +46,7 @@
   <div id="scrim"></div>
   <canvas id="party"></canvas>
   <canvas id="notes" role="img" aria-label="Notes" hidden></canvas>
+  <div id="arrange" hidden></div>
   <p id="busy" role="status"></p>
   <div id="loading"><span role="status"></span><progress max="1"></progress></div>
   <div id="lyrics" aria-live="off"><div id="count"><i></i><i></i><i></i></div><div id="lines"></div><b id="ball"></b></div>
@@ -99,7 +100,8 @@
       <label class="vol" id="guitar-vol" hidden>Original guitar <input id="guitar" type="range" min="0" max="1" step="0.01"></label></div>
       <div id="practice" hidden><fieldset id="speed"><legend>Speed</legend>
         <button value="-10" aria-label="Slower">&minus;</button><output></output><button value="10" aria-label="Faster">+</button></fieldset>
-      <button id="loop"></button></div>
+      <button id="loop"></button>
+      <button id="kit" aria-pressed="false">My drum kit</button><button id="arranging">Arrange</button></div>
       <span class="grow"></span>
       <button id="surprise">Surprise me</button>
       <button id="look" aria-expanded="false" aria-controls="panel" aria-label="Show settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M13 4v6h3V4zM5 14v6h3v-6z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Show</span></button>

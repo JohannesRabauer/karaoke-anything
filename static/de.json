@@ -209,5 +209,13 @@
   "Kick": "Bassdrum",
   "No notes were found for this part.": "Für diesen Teil wurden keine Noten gefunden.",
   "Writing down the notes": "Noten werden aufgeschrieben",
-  "the first time also downloads AI models, about 1.1 GB": "beim ersten Mal werden auch KI-Modelle geladen, etwa 1,1 GB"
+  "the first time also downloads AI models, about 1.1 GB": "beim ersten Mal werden auch KI-Modelle geladen, etwa 1,1 GB",
+  "My drum kit": "Mein Schlagzeug",
+  "Arrange": "Aufstellen",
+  "Drag each drum to where yours stands. Tap a name to add or remove it.": "Zieh jede Trommel dorthin, wo deine steht. Tipp auf einen Namen, um sie hinzuzufügen oder wegzulassen.",
+  "Reset": "Zurücksetzen",
+  "Hi-hat": "Hi-Hat",
+  "Crash": "Crash",
+  "Ride": "Ride",
+  "Tom {0}": "Tom {0}"
 }

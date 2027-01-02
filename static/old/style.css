@@ -249,6 +249,21 @@ textarea { width: 100%; margin-top: .5rem; background: var(--raised); border: 0;
 #notes { position: absolute; left: var(--side); width: calc(100% - 2*var(--side)); top: 4.4rem; height: calc(100vh - 4.4rem - var(--bar,9rem) - 2.9*var(--words)); }
 #stage[data-use=learn]:not(#none) #lyrics { font-size: var(--words); top: auto; bottom: var(--bar,9rem); display: block; }
 #stage[data-use=learn] #party { display: none; }
+#stage.arranging #lyrics, #stage.arranging #big-play, #stage.arranging .bottom { visibility: hidden; }
+#arrange { position: absolute; z-index: 2; bottom: calc(.8rem + env(safe-area-inset-bottom)); left: var(--side); right: var(--side); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; background: var(--raised); border-radius: .8rem; padding: .6rem .9rem; }
+.nogap #arrange > :not(:last-child) { margin-right: 1rem; margin-bottom: .5rem; }
+#arrange[hidden] { display: none; }
+#arrange p { margin: 0; flex: 1 1 100%; }
+#arrange div { display: flex; gap: .5rem; }
+.nogap #arrange div > :not(:last-child) { margin-right: .5rem; }
+#arrange .pieces { display: flex; flex-wrap: wrap; gap: .35rem; }
+.nogap #arrange .pieces > :not(:last-child) { margin-right: .35rem; margin-bottom: .35rem; }
+#arrange button { min-height: 2.5rem; padding: .3rem .8rem; }
+#arrange button:not(.main) { background: var(--line); }
+#arrange .pieces button[aria-pressed=true] { background: var(--spot); color: #1d1600; font-weight: 600; }
+#arrange .pieces button[aria-pressed=false] { text-decoration: line-through; }
+.arranging #notes { cursor: grab; touch-action: none; }
+.small.arranging #arrange p { display: none; }
 #practice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.1rem; }
 .nogap #practice > :not(:last-child) { margin-right: 1.1rem; margin-bottom: .4rem; }
 #practice button { background: rgba(255, 255, 255, .133); min-height: 2.5rem; min-width: 2.5rem; }

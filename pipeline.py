@@ -147,12 +147,17 @@ def in_key(folder: Path, name, key, speed=100):
     """The path of one of the SOUNDS moved by `key` semitones, at `speed` percent, each without changing the other.
     "rest" is the music without any of the PARTS. It is not stored with the song, so it is made here in every case."""
     out = folder / f"{name}_{key:+d}{'' if speed == 100 else f'@{speed}'}.flac"
+    # Only slower is what atempo does in a second, and about as well as rubberband. Another key needs rubberband and ten
+    # times as long, so a slow copy in another key is made from the fast one.
+    tuned = in_key(folder, name, key) if key and speed != 100 and not out.exists() else None
     with _keys[name]:
         if not out.exists():
             tmp = folder / f"{name}_key.tmp"
             keep = ":formant=preserved" if name == "vocals" else ""
-            tune = f"rubberband=pitchq=quality:tempo={speed / 100}:pitch={2 ** (key / 12):.6f}{keep}" if key or speed != 100 else "anull"
-            if name == "rest":
+            tune = f"atempo={speed / 100}" if speed != 100 else f"rubberband=pitchq=quality:pitch={2 ** (key / 12):.6f}{keep}" if key else "anull"
+            if tuned:
+                take = ("-i", tuned, "-af", tune)
+            elif name == "rest":
                 files = [x for p in ("instrumental", *PARTS) for x in ("-i", folder / f"{p}.flac")]
                 less = "".join(f"[{i}]aeval=-val(ch):c=same[less{i}];" for i in range(1, len(PARTS) + 1))
                 each = "".join(f"[less{i}]" for i in range(1, len(PARTS) + 1))
@@ -161,6 +166,8 @@ def in_key(folder: Path, name, key, speed=100):
                 take = ("-i", folder / f"{name}.flac", "-af", tune)
             ffmpeg(*take, "-sample_fmt", "s16", "-c:a", "flac", "-compression_level", 3, "-f", "flac", tmp)
             tmp.replace(out)
+            if tuned:
+                tuned.touch()      # stays as long as it is of use
             # The two latest stay, so that a library of songs doesn't fill the disk. Slow ones are large, so only one song has them.
             olds = sorted(folder.glob(f"{name}_[+-]*.flac"), key=lambda p: -p.stat().st_mtime)[2:]
             if speed != 100:

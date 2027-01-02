@@ -42,8 +42,18 @@ def hits(mono, rate=44100):
     return [(round(float(i) / 100, 2), round(float(v), 1)) for i, v in out]
 
 
+def tone(mono, at, rate=44100):
+    """How high a drum sounds that is struck at a moment, in Hz."""
+    x = mono[int((at + .02) * rate):int((at + .2) * rate)]
+    if len(x) < rate // 20:
+        return 0
+    loud = np.abs(np.fft.rfft(x * np.hanning(len(x)), rate))[:400]      # one value for each Hz
+    return int(50 + loud[50:].argmax())
+
+
 def drums(sounds):
-    """`sounds` has the mono sound of each part of the drum kit. The cymbals are hard to tell apart, so they become one."""
+    """`sounds` has the mono sound of each part of the drum kit. The cymbals are hard to tell apart, so they become one.
+    Each of their hits still says which one it most likely was, and each hit of a tom how high it sounds."""
     whole = 10 * np.log10(sum(float(np.mean(x ** 2)) for x in sounds.values()) + 1e-12)
     found = {}
     for name, x in sounds.items():
@@ -55,17 +65,18 @@ def drums(sounds):
             loud = np.percentile([v for _, v in h], 90)
             h[:] = [a for a in h if a[1] > loud - RANGE.get(name, 18)]
     merged = []
-    for t, v in sorted(x for name in ("hh", "ride", "crash") for x in found.pop(name, [])):
+    for t, v, name in sorted((*x, name) for name in ("hh", "ride", "crash") for x in found.pop(name, [])):
         if merged and t - merged[-1][0] < .05:
-            merged[-1] = (merged[-1][0], max(v, merged[-1][1]))
+            merged[-1] = (merged[-1][0], *max((v, name), merged[-1][1:]))
         else:
-            merged.append((t, v))
+            merged.append((t, v, name))
     found["cymbals"] = merged
+    found["toms"] = [(t, v, tone(sounds["toms"], t)) for t, v in found.get("toms", [])]
     out = {}
     for name in DRUMS:      # loudness from 0.3 to 1, for the size of the notes
         h = found.get(name, [])
-        top = max((v for _, v in h), default=0)
-        out[name] = [[t, round(max(.3, 1 + (v - top) / 25), 2)] for t, v in h]
+        top = max((x[1] for x in h), default=0)
+        out[name] = [[t, round(max(.3, 1 + (v - top) / 25), 2), *more] for t, v, *more in h]
     return out
 
 

@@ -170,6 +170,11 @@ textarea{width:100%;margin-top:.5rem;background:var(--raised);border:0;border-ra
 #notes{position:absolute;left:var(--side);width:calc(100% - 2*var(--side));top:4.4rem;height:calc(100cqh - 4.4rem - var(--bar,9rem) - 2.9*var(--words))}
 #stage[data-use=learn]:not(#none) #lyrics{font-size:var(--words);top:auto;bottom:var(--bar,9rem);display:block}
 #stage[data-use=learn] #party{display:none}
+#stage.arranging :is(#lyrics,#big-play,.bottom){visibility:hidden}
+#arrange{position:absolute;z-index:2;bottom:calc(.8rem + env(safe-area-inset-bottom));left:var(--side);right:var(--side);display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;background:var(--raised);border-radius:.8rem;padding:.6rem .9rem}#arrange[hidden]{display:none}
+#arrange p{margin:0;flex:1 1 100%}#arrange div{display:flex;gap:.5rem}#arrange .pieces{display:flex;flex-wrap:wrap;gap:.35rem}#arrange button{min-height:2.5rem;padding:.3rem .8rem}#arrange button:not(.main){background:var(--line)}
+#arrange .pieces button[aria-pressed=true]{background:var(--spot);color:#1d1600;font-weight:600}#arrange .pieces button[aria-pressed=false]{text-decoration:line-through}
+.arranging #notes{cursor:grab;touch-action:none}.small.arranging #arrange p{display:none}
 #practice{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.1rem}
 #practice button{background:#fff2;min-height:2.5rem;min-width:2.5rem}#practice #loop{font-variant-numeric:tabular-nums}
 #practice button[aria-pressed=true]{background:var(--spot);color:#1d1600;font-weight:600}

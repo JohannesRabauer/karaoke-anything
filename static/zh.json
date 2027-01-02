@@ -202,5 +202,13 @@
   "Kick": "底鼓",
   "No notes were found for this part.": "没有找到这部分的音符。",
   "Writing down the notes": "正在记录音符",
-  "the first time also downloads AI models, about 1.1 GB": "首次使用还会下载 AI 模型，约 1.1 GB"
+  "the first time also downloads AI models, about 1.1 GB": "首次使用还会下载 AI 模型，约 1.1 GB",
+  "My drum kit": "我的架子鼓",
+  "Arrange": "摆放",
+  "Drag each drum to where yours stands. Tap a name to add or remove it.": "把每个鼓拖到你实际摆放的位置。点按名称可添加或移除。",
+  "Reset": "重置",
+  "Hi-hat": "踩镲",
+  "Crash": "碎音镲",
+  "Ride": "叮叮镲",
+  "Tom {0}": "通鼓 {0}"
 }

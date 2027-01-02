@@ -7,6 +7,7 @@ import { Songbook, card, clock, el, entry, iconButton, name, people, singer } fr
 import { Taps } from "./taps.js";
 import { Use } from "./use.js";
 import { Notes } from "./notes.js";
+import { Kit } from "./kit.js";
 import { chooseLanguage, lang, message, t, translatePage } from "./i18n.js";
 
 translatePage();
@@ -72,7 +73,7 @@ const load = (k, d) => localStorage.getItem("karaoke." + k) ?? d;
 let key = 0, speed = 100, apart = false, singers = [];
 let rate = 1, loop = null;      // how fast the song goes right now, and what is repeated: {from, to} in seconds
 let ctx, gains, song = null, buffers = null, sources = [], playing = false, startedAt = 0, position = 0, nudge = 0, frame, ears, heard, turn = 0;
-const use = new Use([$("#use"), $("#doing-what")], used), notes = new Notes($("#notes"));
+const use = new Use([$("#use"), $("#doing-what")], used), kit = new Kit($("#notes"), $("#arrange")), notes = new Notes($("#notes"), kit);
 const party = new Party($("#party")), scene = $("#scene"), pen2d = scene.getContext("2d");
 /* Where the video is only a still picture, or there is none, a stage of the show steps in. Which one depends on the song.
    As soon as the pictures move again, the video is back. Somebody who picks the video during such a part gets to see it. */
@@ -224,6 +225,7 @@ function used() {
   for (const id of ["backs", "styles", "crowds", "surprise", "skip", "fix"]) $("#" + id).hidden = learn;
   $("#practice").hidden = $("#notes").hidden = !learn;
   if (!learn) { loop = null; showLoop(); }
+  showKit();
   mixer(); words.refresh();
   if (!song) return;
   setStage(now()); share(); wake();
@@ -235,7 +237,7 @@ function used() {
 function showSpeed() { $("#speed output").textContent = speed + " %"; }
 function setSpeed(v) {
   if (!song || !buffers || !use.learning) return;
-  speed = clamp(v, 50, 100); showSpeed(); busy(t("Changing the speed…")); change(600);
+  speed = clamp(v, 50, 100); showSpeed(); busy(t("Changing the speed…")); change(300);
 }
 function showLoop() { $("#loop").textContent = !loop ? t("Repeat from here") : loop.to ? `${t("Stop repeating")} ${clock(loop.from)}–${clock(loop.to)}` : t("Repeat until here"); $("#loop").setAttribute("aria-pressed", !!loop?.to); }
 function setLoop() {
@@ -249,6 +251,13 @@ function setLoop() {
 }
 $("#speed").onclick = e => e.target.value && e.target.tagName === "BUTTON" && setSpeed(speed + +e.target.value);
 $("#loop").onclick = setLoop;
+function showKit() {
+  const drums = use.learning && use.lesson === "drums";
+  $("#kit").hidden = !drums; $("#kit").setAttribute("aria-pressed", kit.on); $("#arranging").hidden = !drums || !kit.on;
+  if ($("#arranging").hidden) kit.arrange(false);
+}
+$("#kit").onclick = () => { kit.on = !kit.on; kit.keep(); showKit(); };
+$("#arranging").onclick = () => { if (playing) pause(); kit.arrange(!kit.arranging); };
 $("#key").onclick = e => e.target.value && e.target.tagName === "BUTTON" && setKey(key + +e.target.value);
 function pause() {
   position = now(); playing = false; turn++;

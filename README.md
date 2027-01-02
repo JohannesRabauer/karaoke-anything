@@ -83,8 +83,12 @@ The song plays the rest. A slider for each part brings the original back quietly
 - **Guitar:** the chords with their fingering, and which ones come next
 - **Singing:** how high and how long each note is
 
+*My drum kit* shows your own kit instead of the four lines. *Arrange* lets you drag each drum to where yours stands and
+leave out what you don't have. The notes then fall onto the drum to hit. Which cymbal or which tom it is, is a guess.
+
 Slow the song down to 50 % without changing its key, and repeat a difficult part until it works. Keys: R sets the start
-and the end of the repeated part, comma and full stop change the speed. A new speed takes about 20 seconds to get ready.
+and the end of the repeated part, comma and full stop change the speed. A new speed takes
+a few seconds to get ready. The first one after a change of the key takes about half a minute.
 
 The notes are written down by ear, with some mistakes. Kick and snare are the most reliable, toms the least. Only major
 and minor chords are recognised, so songs made of riffs show few useful ones. There is no tablature, because single
@@ -194,7 +198,7 @@ short demo song.
 | `launcher/` | the Windows program, which unpacks and starts all of this |
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
 | `static/old/` | the same pages converted for older browsers, such as those in TVs. Made by `tools/old/build.cjs`, so run that after a change in `static/` |
-| `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together, `notes.js` draws the notes to learn |
+| `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together, `notes.js` and `kit.js` draw the notes to learn |
 
 Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.5` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`

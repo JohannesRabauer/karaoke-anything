@@ -202,5 +202,13 @@
   "Kick": "किक",
   "No notes were found for this part.": "इस हिस्से के लिए कोई सुर नहीं मिले।",
   "Writing down the notes": "सुर लिखे जा रहे हैं",
-  "the first time also downloads AI models, about 1.1 GB": "पहली बार AI मॉडल भी डाउनलोड होते हैं, लगभग 1.1 GB"
+  "the first time also downloads AI models, about 1.1 GB": "पहली बार AI मॉडल भी डाउनलोड होते हैं, लगभग 1.1 GB",
+  "My drum kit": "मेरा ड्रम सेट",
+  "Arrange": "जमाएँ",
+  "Drag each drum to where yours stands. Tap a name to add or remove it.": "हर ड्रम को वहाँ खींचें जहाँ आपका रखा है। जोड़ने या हटाने के लिए नाम पर टैप करें।",
+  "Reset": "रीसेट करें",
+  "Hi-hat": "हाई-हैट",
+  "Crash": "क्रैश",
+  "Ride": "राइड",
+  "Tom {0}": "टॉम {0}"
 }

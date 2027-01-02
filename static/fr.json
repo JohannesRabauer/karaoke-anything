@@ -202,5 +202,13 @@
   "Kick": "Grosse caisse",
   "No notes were found for this part.": "Aucune note n'a été trouvée pour cette partie.",
   "Writing down the notes": "Écriture des notes",
-  "the first time also downloads AI models, about 1.1 GB": "la première fois, des modèles d'IA d'environ 1,1 Go sont aussi téléchargés"
+  "the first time also downloads AI models, about 1.1 GB": "la première fois, des modèles d'IA d'environ 1,1 Go sont aussi téléchargés",
+  "My drum kit": "Ma batterie",
+  "Arrange": "Disposer",
+  "Drag each drum to where yours stands. Tap a name to add or remove it.": "Glisse chaque tambour là où se trouve le tien. Touche un nom pour l'ajouter ou l'enlever.",
+  "Reset": "Réinitialiser",
+  "Hi-hat": "Charleston",
+  "Crash": "Crash",
+  "Ride": "Ride",
+  "Tom {0}": "Tom {0}"
 }

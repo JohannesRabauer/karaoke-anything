@@ -19,8 +19,8 @@ export function moved(name, by) {
 function first(list, end) { let a = 0, b = list.length; while (a < b) { const m = (a + b) >> 1; if (end(list[m])) b = m; else a = m + 1; } return a; }
 
 export class Notes {
-  constructor(canvas) { this.canvas = canvas; this.pen = canvas.getContext("2d"); this.data = null; }
-  set(data) { this.data = data; }
+  constructor(canvas, kit) { this.canvas = canvas; this.kit = kit; this.pen = canvas.getContext("2d"); this.data = null; }
+  set(data) { this.data = data; this.kit?.set(data); }
   /** `lesson` is the part, `key` how far the song was moved, `loop` what is repeated. */
   draw(now, lesson, key, loop) {
     const c = this.canvas, sharp = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, pen = this.pen;
@@ -28,6 +28,7 @@ export class Notes {
     pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, w, h);
     if (!this.data || w < 50 || h < 40) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), line = lesson === "drums" ? Math.max(5.6 * rem, w * .16) : w * .18;
+    if (lesson === "drums" && this.kit?.on) return this.kit.draw(pen, w, h, rem, now);
     const view = { w, h, rem, line, now, key, wide: (w - line) / (lesson === "drums" ? 3.5 : lesson === "voice" ? 5 : 8) };
     view.x = at => line + (at - now) * view.wide; view.from = now - line / view.wide; view.to = now + (w - line) / view.wide;
     const some = lesson === "drums" ? Object.values(this.data.drums).some(l => l.length) : this.data[lesson === "guitar" ? "chords" : "voice"].length;

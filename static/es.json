@@ -202,5 +202,13 @@
   "Kick": "Bombo",
   "No notes were found for this part.": "No se han encontrado notas para esta parte.",
   "Writing down the notes": "Escribiendo las notas",
-  "the first time also downloads AI models, about 1.1 GB": "la primera vez también se descargan modelos de IA, unos 1,1 GB"
+  "the first time also downloads AI models, about 1.1 GB": "la primera vez también se descargan modelos de IA, unos 1,1 GB",
+  "My drum kit": "Mi batería",
+  "Arrange": "Colocar",
+  "Drag each drum to where yours stands. Tap a name to add or remove it.": "Arrastra cada tambor a donde está el tuyo. Toca un nombre para añadirlo o quitarlo.",
+  "Reset": "Restablecer",
+  "Hi-hat": "Hi-hat",
+  "Crash": "Crash",
+  "Ride": "Ride",
+  "Tom {0}": "Tom {0}"
 }

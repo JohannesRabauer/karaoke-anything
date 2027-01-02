@@ -202,5 +202,13 @@
   "Kick": "الكيك",
   "No notes were found for this part.": "لم يُعثر على نوتات لهذا الجزء.",
   "Writing down the notes": "جارٍ كتابة النوتات",
-  "the first time also downloads AI models, about 1.1 GB": "في المرة الأولى تُنزَّل أيضًا نماذج ذكاء اصطناعي بحجم 1.1 غيغابايت تقريبًا"
+  "the first time also downloads AI models, about 1.1 GB": "في المرة الأولى تُنزَّل أيضًا نماذج ذكاء اصطناعي بحجم 1.1 غيغابايت تقريبًا",
+  "My drum kit": "طبولي",
+  "Arrange": "ترتيب",
+  "Drag each drum to where yours stands. Tap a name to add or remove it.": "اسحب كل طبل إلى مكانه عندك. انقر على اسم لإضافته أو إزالته.",
+  "Reset": "إعادة الضبط",
+  "Hi-hat": "الهاي هات",
+  "Crash": "الكراش",
+  "Ride": "الرايد",
+  "Tom {0}": "توم {0}"
 }

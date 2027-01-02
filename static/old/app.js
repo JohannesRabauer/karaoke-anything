@@ -1399,16 +1399,20 @@
       NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
       OPEN = { C: [-1, 3, 2, 0, 1, 0], D: [-1, -1, 0, 2, 3, 2], E: [0, 2, 2, 1, 0, 0], G: [3, 2, 0, 0, 0, 3], A: [-1, 0, 2, 2, 2, 0], Am: [-1, 0, 2, 2, 1, 0], Dm: [-1, -1, 0, 2, 3, 1], Em: [0, 2, 2, 0, 0, 0] };
       Notes = class {
-        constructor(canvas) {
+        constructor(canvas, kit) {
           this.canvas = canvas;
+          this.kit = kit;
           this.pen = canvas.getContext("2d");
           this.data = null;
         }
         set(data) {
+          var _a;
           this.data = data;
+          (_a = this.kit) == null ? void 0 : _a.set(data);
         }
         /** `lesson` is the part, `key` how far the song was moved, `loop` what is repeated. */
         draw(now, lesson, key, loop) {
+          var _a;
           const c = this.canvas, sharp = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, pen2 = this.pen;
           if (c.width !== Math.round(w * sharp) || c.height !== Math.round(h * sharp)) {
             c.width = Math.round(w * sharp);
@@ -1418,6 +1422,7 @@
           pen2.clearRect(0, 0, w, h);
           if (!this.data || w < 50 || h < 40) return;
           const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), line = lesson === "drums" ? Math.max(5.6 * rem, w * 0.16) : w * 0.18;
+          if (lesson === "drums" && ((_a = this.kit) == null ? void 0 : _a.on)) return this.kit.draw(pen2, w, h, rem, now);
           const view = { w, h, rem, line, now, key, wide: (w - line) / (lesson === "drums" ? 3.5 : lesson === "voice" ? 5 : 8) };
           view.x = (at) => line + (at - now) * view.wide;
           view.from = now - line / view.wide;
@@ -1567,6 +1572,185 @@
     }
   });
 
+  // static/kit.js
+  function spread(drums, has) {
+    const out = {}, give = (piece, n) => piece && (out[piece] || (out[piece] = [])).push(n), toms = TOMS.filter(has);
+    for (const n of drums.cymbals) give(INSTEAD[n[2] || "hh"].find(has), n);
+    for (const name2 of ["snare", "kick"]) if (has(name2)) for (const n of drums[name2]) give(name2, n);
+    const tones = drums.toms.map((n) => n[2] || 0).filter(Boolean).sort((a, b) => a - b), low = tones[Math.floor(tones.length * 0.1)], high = tones[Math.floor(tones.length * 0.9)];
+    for (const n of drums.toms) {
+      const apart = high > low * 1.3 && n[2], place = apart ? Math.log(high / n[2]) / Math.log(high / low) : 0;
+      give(toms[Math.min(toms.length - 1, Math.max(0, Math.floor(place * toms.length)))], n);
+    }
+    return out;
+  }
+  var PIECES, TOMS, AHEAD2, INSTEAD, Kit;
+  var init_kit = __esm({
+    "static/kit.js"() {
+      init_i18n();
+      init_songbook();
+      PIECES = {
+        hihat: [() => t("Hi-hat"), "#ffc531", 0.15, 0.6, 1],
+        crash: [() => t("Crash"), "#ffa24d", 0.28, 0.36, 1.15],
+        ride: [() => t("Ride"), "#ffe9a8", 0.85, 0.5, 1.25],
+        tom1: [() => t("Tom {0}", 1), "#c9a4ff", 0.44, 0.42, 0.9],
+        tom2: [() => t("Tom {0}", 2), "#b184f5", 0.6, 0.42, 1],
+        tom3: [() => t("Tom {0}", 3), "#9a66e8", 0.74, 0.78, 1.2],
+        snare: [() => t("Snare"), "#ff8f70", 0.31, 0.78, 1.1],
+        kick: [() => t("Kick"), "#6fd3c7", 0.52, 0.85, 1.5]
+      };
+      TOMS = ["tom1", "tom2", "tom3"];
+      AHEAD2 = 2;
+      INSTEAD = { hh: ["hihat", "ride", "crash"], ride: ["ride", "hihat", "crash"], crash: ["crash", "ride", "hihat"] };
+      Kit = class {
+        /** `tools` gets the buttons for arranging the kit on `canvas`. */
+        constructor(canvas, tools) {
+          var _a;
+          let saved;
+          try {
+            saved = JSON.parse(localStorage.getItem("karaoke.kit"));
+          } catch (e) {
+          }
+          this.canvas = canvas;
+          this.tools = tools;
+          this.on = !!(saved == null ? void 0 : saved.on);
+          this.arranging = false;
+          this.places = {};
+          this.data = null;
+          for (const [id, [, , x, y]] of Object.entries(PIECES)) {
+            const p = (_a = saved == null ? void 0 : saved.places) == null ? void 0 : _a[id], inside = (n) => typeof n === "number" && n >= 0 && n <= 1;
+            this.places[id] = p && inside(p.x) && inside(p.y) ? { x: p.x, y: p.y, off: !!p.off } : { x, y, off: false };
+          }
+          this.names = el3("div", { className: "pieces" }, ...Object.keys(PIECES).map((id) => el3("button", { type: "button", value: id, textContent: PIECES[id][0](), onclick: () => {
+            this.places[id].off = !this.places[id].off;
+            this.keep();
+          } })));
+          tools.append(
+            el3("p", { textContent: t("Drag each drum to where yours stands. Tap a name to add or remove it.") }),
+            this.names,
+            el3(
+              "div",
+              {},
+              el3("button", { type: "button", textContent: t("Reset"), onclick: () => {
+                for (const [id, [, , x, y]] of Object.entries(PIECES)) this.places[id] = { x, y, off: false };
+                this.keep();
+              } }),
+              el3("button", { type: "button", className: "main", textContent: t("Done"), onclick: () => this.arrange(false) })
+            )
+          );
+          let held = null;
+          canvas.addEventListener("pointerdown", (e) => {
+            if (!this.arranging) return;
+            const { x, y, w, h } = this.at(e), far = (id) => Math.hypot(this.places[id].x * w - x, (this.places[id].y * h - y) * 1.4), near = this.pieces().sort((a, b) => far(a) - far(b))[0];
+            if (!near || far(near) > this.size(w, h, near) * 1.5) return;
+            held = { id: near, x: this.places[near].x - x / w, y: this.places[near].y - y / h };
+            canvas.setPointerCapture(e.pointerId);
+            e.preventDefault();
+          });
+          canvas.addEventListener("pointermove", (e) => {
+            if (!held) return;
+            const { x, y, w, h } = this.at(e), within = (n, a, b) => Math.min(b, Math.max(a, n));
+            Object.assign(this.places[held.id], { x: within(held.x + x / w, 0.04, 0.96), y: within(held.y + y / h, 0.15, 0.95) });
+          });
+          for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, () => {
+            if (held) {
+              held = null;
+              this.keep();
+            }
+          });
+          this.keep();
+        }
+        at(e) {
+          const b = this.canvas.getBoundingClientRect();
+          return { x: e.clientX - b.left, y: e.clientY - b.top, w: b.width, h: b.height };
+        }
+        pieces() {
+          return Object.keys(PIECES).filter((id) => !this.places[id].off);
+        }
+        size(w, h, id) {
+          return Math.min(w * 0.075, h * 0.13) * PIECES[id][4];
+        }
+        keep() {
+          try {
+            localStorage.setItem("karaoke.kit", JSON.stringify({ on: this.on, places: this.places }));
+          } catch (e) {
+          }
+          for (const b of this.names.children) b.setAttribute("aria-pressed", !this.places[b.value].off);
+          this.set(this.data);
+        }
+        set(data) {
+          this.data = data;
+          this.parts = data ? spread(data.drums, (id) => !this.places[id].off) : {};
+        }
+        arrange(on) {
+          this.arranging = on;
+          this.tools.hidden = !on;
+          this.canvas.parentNode.classList.toggle("arranging", on);
+        }
+        /** `pen` draws `w` by `h` pixels. */
+        draw(pen2, w, h, rem, now) {
+          for (const id of this.pieces().sort((a, b) => this.places[a].y - this.places[b].y)) {
+            const [name2, color] = PIECES[id], x = this.places[id].x * w, y = this.places[id].y * h, r = this.size(w, h, id), hits = this.parts[id] || [], cymbal = id in { hihat: 1, crash: 1, ride: 1 };
+            let a = 0, b = hits.length;
+            while (a < b) {
+              const m = a + b >> 1;
+              if (hits[m][0] > now - 0.2) b = m;
+              else a = m + 1;
+            }
+            const struck = hits[a] && hits[a][0] <= now ? 1 - (now - hits[a][0]) / 0.2 : 0, flat = id === "kick" ? 0.95 : cymbal ? 0.34 : 0.5;
+            if (!this.arranging) {
+              pen2.globalAlpha = 0.18;
+              pen2.fillStyle = color;
+              pen2.fillRect(x - 1, 0, 2, y);
+            }
+            pen2.globalAlpha = 0.25 + 0.75 * struck;
+            pen2.fillStyle = color;
+            pen2.beginPath();
+            pen2.ellipse(x, y, r * (1 + 0.12 * struck), r * flat * (1 + 0.12 * struck), 0, 0, 7);
+            pen2.fill();
+            pen2.globalAlpha = 1;
+            pen2.strokeStyle = color;
+            pen2.lineWidth = cymbal ? 3 : 5;
+            pen2.stroke();
+            if (cymbal) {
+              pen2.fillStyle = color;
+              pen2.beginPath();
+              pen2.ellipse(x, y, r * 0.16, r * 0.09, 0, 0, 7);
+              pen2.fill();
+            }
+            const size = Math.min(rem * 0.95, r * 0.5);
+            pen2.font = "700 ".concat(size, "px Bricolage, system-ui, sans-serif");
+            pen2.textAlign = "center";
+            pen2.textBaseline = "middle";
+            pen2.lineWidth = size * 0.3;
+            pen2.strokeStyle = "#0b2027";
+            const low = Math.min(h - size * 0.6, y + (id === "kick" ? 0 : r * flat + size * 0.8));
+            pen2.strokeText(name2(), x, low);
+            pen2.fillStyle = "#eef4ef";
+            pen2.fillText(name2(), x, low);
+          }
+          if (this.arranging) return;
+          for (const id of this.pieces()) {
+            const color = PIECES[id][1], x = this.places[id].x * w, y = this.places[id].y * h, r = this.size(w, h, id);
+            for (const [at, loud] of this.parts[id] || []) {
+              if (at <= now) continue;
+              const up = y - (at - now) / AHEAD2 * h;
+              if (up < -r) break;
+              const wide = r * (0.45 + 0.4 * loud), tall = Math.max(5, r * 0.17);
+              pen2.fillStyle = color;
+              pen2.beginPath();
+              pen2.roundRect(x - wide, up - tall, 2 * wide, 2 * tall, tall);
+              pen2.fill();
+              pen2.lineWidth = 1.5;
+              pen2.strokeStyle = "#0b2027";
+              pen2.stroke();
+            }
+          }
+        }
+      };
+    }
+  });
+
   // static/app.js
   var require_app = __commonJS({
     "static/app.js"(exports) {
@@ -1579,6 +1763,7 @@
       init_taps();
       init_use();
       init_notes();
+      init_kit();
       init_i18n();
       translatePage();
       chooseLanguage(document.querySelector("#speak select"));
@@ -1689,7 +1874,8 @@
       var heard;
       var turn = 0;
       var use = new Use([$("#use"), $("#doing-what")], used);
-      var notes = new Notes($("#notes"));
+      var kit = new Kit($("#notes"), $("#arrange"));
+      var notes = new Notes($("#notes"), kit);
       var party = new Party($("#party"));
       var scene = $("#scene");
       var pen2d = scene.getContext("2d");
@@ -1890,6 +2076,7 @@
           loop = null;
           showLoop();
         }
+        showKit();
         mixer();
         words2.refresh();
         if (!song) return;
@@ -1911,7 +2098,7 @@
         speed = clamp3(v, 50, 100);
         showSpeed();
         busy(t("Changing the speed…"));
-        change(600);
+        change(300);
       }
       function showLoop() {
         $("#loop").textContent = !loop ? t("Repeat from here") : loop.to ? "".concat(t("Stop repeating"), " ").concat(clock(loop.from), "–").concat(clock(loop.to)) : t("Repeat until here");
@@ -1929,6 +2116,22 @@
       }
       $("#speed").onclick = (e) => e.target.value && e.target.tagName === "BUTTON" && setSpeed(speed + +e.target.value);
       $("#loop").onclick = setLoop;
+      function showKit() {
+        const drums = use.learning && use.lesson === "drums";
+        $("#kit").hidden = !drums;
+        $("#kit").setAttribute("aria-pressed", kit.on);
+        $("#arranging").hidden = !drums || !kit.on;
+        if ($("#arranging").hidden) kit.arrange(false);
+      }
+      $("#kit").onclick = () => {
+        kit.on = !kit.on;
+        kit.keep();
+        showKit();
+      };
+      $("#arranging").onclick = () => {
+        if (playing) pause();
+        kit.arrange(!kit.arranging);
+      };
       $("#key").onclick = (e) => e.target.value && e.target.tagName === "BUTTON" && setKey(key + +e.target.value);
       function pause() {
         position = now();
