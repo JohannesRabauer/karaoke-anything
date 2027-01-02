@@ -19,8 +19,8 @@ class Helper:
     def __init__(self):
         self.program = self.line = None
 
-    def prepare(self, vid, report):
-        """Like pipeline.process, but elsewhere."""
+    def prepare(self, vid, report, what="process"):
+        """Like pipeline.process, or another function of the pipeline, but elsewhere."""
         if not self.program or not self.program.is_alive():
             self.close()
             self.line, far = _new.Pipe()
@@ -28,7 +28,7 @@ class Helper:
             self.program.start()
             far.close()
         try:
-            self.line.send(vid)
+            self.line.send((what, vid))
             while True:
                 kind, what = self.line.recv()
                 if kind == "stage":
@@ -57,11 +57,11 @@ def _work(line):
     threading.Thread(target=_leave_with_the_server, daemon=True).start()
     while True:
         try:
-            vid = line.recv()
+            what, vid = line.recv()
         except (EOFError, OSError):      # nothing left to do
             return
         try:
-            pipeline.process(vid, lambda stage: line.send(("stage", stage)))
+            getattr(pipeline, what)(vid, lambda stage: line.send(("stage", stage)))
             answer = "done", None
         except Problem as e:
             answer = "problem", str(e)

@@ -1298,6 +1298,275 @@
     }
   });
 
+  // static/use.js
+  var PARTS2, read2, Use;
+  var init_use = __esm({
+    "static/use.js"() {
+      init_i18n();
+      init_songbook();
+      PARTS2 = { voice: () => t("Singing"), drums: () => t("Drums"), guitar: () => t("Guitar") };
+      read2 = (k, d) => {
+        var _a;
+        try {
+          return (_a = JSON.parse(localStorage.getItem("karaoke." + k))) != null ? _a : d;
+        } catch (e) {
+          return d;
+        }
+      };
+      Use = class {
+        /** Shows the choice in each of `places` and calls `changed()` when it is made. */
+        constructor(places, changed) {
+          const known = (p) => p in PARTS2;
+          this.changed = changed;
+          this.mode = read2("use", "") === "learn" ? "learn" : "perform";
+          this.mine = [].concat(read2("mine", ["voice"])).filter(known);
+          this.lesson = known(read2("lesson", "")) ? read2("lesson", "") : "drums";
+          this.places = places.map((place) => {
+            const tabs = el3("div", { className: "tabs" }, ...[["perform", t("Perform")], ["learn", t("Learn")]].map(([value, textContent]) => el3("button", { type: "button", value, textContent, onclick: () => this.set({ mode: value }) })));
+            const hint = el3("p"), picks = el3("div", { className: "picks" }, ...Object.keys(PARTS2).map((value) => el3("button", { type: "button", value, textContent: PARTS2[value](), onclick: () => this.pick(value) })));
+            place.append(tabs, hint, picks);
+            return { tabs, hint, picks };
+          });
+          this.show();
+        }
+        get learning() {
+          return this.mode === "learn";
+        }
+        /** Whether the person does this part, so that it has a slider of its own. */
+        has(part) {
+          return this.learning ? this.lesson === part : this.mine.includes(part);
+        }
+        /** Whether the instruments have to be taken apart for this. */
+        get apart() {
+          return this.learning || this.mine.some((p) => p !== "voice");
+        }
+        get summary() {
+          return this.learning ? t("Learning: {0}", PARTS2[this.lesson]()) : this.mine.length ? t("You: {0}", people(this.mine.map((p) => PARTS2[p]()))) : t("Just listening");
+        }
+        pick(part) {
+          if (this.learning) this.set({ lesson: part });
+          else this.set({ mine: Object.keys(PARTS2).filter((p) => p === part !== this.mine.includes(p)) });
+        }
+        set(what) {
+          Object.assign(this, what);
+          try {
+            for (const [k, v] of [["use", this.mode], ["mine", this.mine], ["lesson", this.lesson]]) localStorage.setItem("karaoke." + k, JSON.stringify(v));
+          } catch (e) {
+          }
+          this.show();
+          this.changed();
+        }
+        show() {
+          for (const { tabs, hint, picks } of this.places) {
+            for (const b of tabs.children) b.setAttribute("aria-pressed", b.value === this.mode);
+            for (const b of picks.children) b.setAttribute("aria-pressed", this.has(b.value));
+            hint.textContent = this.learning ? t("What do you want to learn? The notes are written down by ear, with some mistakes.") : t("What do you do yourself? The song plays the rest.");
+          }
+        }
+      };
+    }
+  });
+
+  // static/notes.js
+  function frets(name2) {
+    if (OPEN[name2]) return OPEN[name2];
+    const minor = name2.endsWith("m"), root = NAMES.indexOf(minor ? name2.slice(0, -1) : name2), onE = (root + 8) % 12, onA = (root + 3) % 12;
+    return onE <= onA ? [0, 2, 2, minor ? 0 : 1, 0, 0].map((f) => f + onE) : [-1, 0, 2, 2, minor ? 1 : 2, 0].map((f) => f < 0 ? f : f + onA);
+  }
+  function moved(name2, by) {
+    const minor = name2.endsWith("m"), root = NAMES.indexOf(minor ? name2.slice(0, -1) : name2);
+    return NAMES[((root + by) % 12 + 12) % 12] + (minor ? "m" : "");
+  }
+  function first(list, end) {
+    let a = 0, b = list.length;
+    while (a < b) {
+      const m = a + b >> 1;
+      if (end(list[m])) b = m;
+      else a = m + 1;
+    }
+    return a;
+  }
+  var SPOT, TEXT, QUIET, LINE, RAISED, LANES, NAMES, OPEN, Notes;
+  var init_notes = __esm({
+    "static/notes.js"() {
+      init_i18n();
+      SPOT = "#ffc531";
+      TEXT = "#eef4ef";
+      QUIET = "#9db7b8";
+      LINE = "#2b4d57";
+      RAISED = "#14323b";
+      LANES = { cymbals: [() => t("Cymbals"), "#ffc531"], toms: [() => t("Toms"), "#c9a4ff"], snare: [() => t("Snare"), "#ff8f70"], kick: [() => t("Kick"), "#6fd3c7"] };
+      NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+      OPEN = { C: [-1, 3, 2, 0, 1, 0], D: [-1, -1, 0, 2, 3, 2], E: [0, 2, 2, 1, 0, 0], G: [3, 2, 0, 0, 0, 3], A: [-1, 0, 2, 2, 2, 0], Am: [-1, 0, 2, 2, 1, 0], Dm: [-1, -1, 0, 2, 3, 1], Em: [0, 2, 2, 0, 0, 0] };
+      Notes = class {
+        constructor(canvas) {
+          this.canvas = canvas;
+          this.pen = canvas.getContext("2d");
+          this.data = null;
+        }
+        set(data) {
+          this.data = data;
+        }
+        /** `lesson` is the part, `key` how far the song was moved, `loop` what is repeated. */
+        draw(now, lesson, key, loop) {
+          const c = this.canvas, sharp = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, pen2 = this.pen;
+          if (c.width !== Math.round(w * sharp) || c.height !== Math.round(h * sharp)) {
+            c.width = Math.round(w * sharp);
+            c.height = Math.round(h * sharp);
+          }
+          pen2.setTransform(sharp, 0, 0, sharp, 0, 0);
+          pen2.clearRect(0, 0, w, h);
+          if (!this.data || w < 50 || h < 40) return;
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), line = lesson === "drums" ? Math.max(5.6 * rem, w * 0.16) : w * 0.18;
+          const view = { w, h, rem, line, now, key, wide: (w - line) / (lesson === "drums" ? 3.5 : lesson === "voice" ? 5 : 8) };
+          view.x = (at) => line + (at - now) * view.wide;
+          view.from = now - line / view.wide;
+          view.to = now + (w - line) / view.wide;
+          const some = lesson === "drums" ? Object.values(this.data.drums).some((l) => l.length) : this.data[lesson === "guitar" ? "chords" : "voice"].length;
+          if (!some) {
+            this.text(t("No notes were found for this part."), w / 2, h / 2, 1.2 * rem, QUIET, "center");
+            return;
+          }
+          this[lesson](view);
+          if (loop) {
+            const a = Math.max(0, view.x(loop.from)), b = loop.to ? Math.min(w, view.x(loop.to)) : w, top = lesson === "guitar" ? h * 0.68 : 0;
+            pen2.fillStyle = "#0b2027b0";
+            if (a > 0) pen2.fillRect(0, top, Math.min(a, w), h - top);
+            if (b < w) pen2.fillRect(Math.max(0, b), top, w, h - top);
+            pen2.fillStyle = SPOT;
+            for (const at of [loop.from, loop.to]) if (at !== void 0) pen2.fillRect(view.x(at) - 1, top, 2, h - top);
+          }
+        }
+        text(text, x, y, size, color = TEXT, align = "left", weight = 700) {
+          const pen2 = this.pen;
+          pen2.font = "".concat(weight, " ").concat(size, "px Bricolage, system-ui, sans-serif");
+          pen2.textAlign = align;
+          pen2.textBaseline = "middle";
+          pen2.fillStyle = color;
+          pen2.fillText(text, x, y);
+        }
+        box(x, y, w, h, r, color) {
+          const pen2 = this.pen;
+          pen2.fillStyle = color;
+          pen2.beginPath();
+          pen2.roundRect(x, y, Math.max(1, w), h, r);
+          pen2.fill();
+        }
+        due(v, top = 0) {
+          this.pen.fillStyle = SPOT;
+          this.pen.fillRect(v.line - 1.5, top, 3, v.h - top);
+        }
+        drums(v) {
+          const { pen: pen2 } = this, names = Object.keys(LANES), high = v.h / names.length;
+          this.due(v);
+          names.forEach((name2, i) => {
+            const [label, color] = LANES[name2], hits = this.data.drums[name2], y = high * (i + 0.5), size = Math.min(high * 0.36, v.rem * 1.7);
+            pen2.fillStyle = LINE;
+            pen2.fillRect(0, y - 0.5, v.w, 1);
+            let last = 9;
+            for (let k = first(hits, (n) => n[0] > v.from); k < hits.length && hits[k][0] < v.to; k++) {
+              const [at, loud] = hits[k], x = v.x(at), r = size * (0.55 + 0.45 * loud), past = at < v.now;
+              if (past) last = v.now - at;
+              pen2.globalAlpha = past ? 0.25 : 1;
+              if (name2 === "cymbals") {
+                pen2.strokeStyle = color;
+                pen2.lineWidth = r * 0.36;
+                pen2.lineCap = "round";
+                pen2.beginPath();
+                pen2.moveTo(x - r * 0.6, y - r * 0.6);
+                pen2.lineTo(x + r * 0.6, y + r * 0.6);
+                pen2.moveTo(x + r * 0.6, y - r * 0.6);
+                pen2.lineTo(x - r * 0.6, y + r * 0.6);
+                pen2.stroke();
+              } else {
+                pen2.fillStyle = color;
+                pen2.beginPath();
+                pen2.arc(x, y, r * 0.8, 0, 7);
+                pen2.fill();
+              }
+            }
+            pen2.globalAlpha = Math.max(0, 1 - last / 0.15);
+            pen2.strokeStyle = color;
+            pen2.lineWidth = 4;
+            pen2.beginPath();
+            pen2.arc(v.line, y, size * (1 + last * 3), 0, 7);
+            pen2.stroke();
+            pen2.globalAlpha = 1;
+            const wide = Math.min(v.line - size * 1.5, 5.4 * v.rem), tall = Math.min(2 * v.rem, high - 2);
+            this.box(0, y - tall / 2, wide, tall, Math.min(6, tall / 3), RAISED);
+            this.text(label(), wide / 2, y, Math.min(v.rem, wide / 5.2, tall * 0.72), color, "center");
+          });
+        }
+        voice(v) {
+          const { pen: pen2 } = this, all = this.data.voice, sorted = all.map((n) => n[2]).sort((a, b) => a - b), pick = (p) => sorted[Math.floor((sorted.length - 1) * p)];
+          const low = pick(0.04) - 2, high = Math.max(pick(0.96) + 2, low + 12), step = v.h / (high - low + 1), y = (n) => v.h - (Math.min(high, Math.max(low, n)) - low + 1) * step;
+          for (let n = low; n <= high; n++) if ((n + v.key + 120) % 12 === 0) {
+            pen2.fillStyle = LINE;
+            pen2.fillRect(0, y(n) + step / 2, v.w, 1);
+            this.text("C", 0.2 * v.rem, y(n) + step / 2 - v.rem * 0.7, 0.85 * v.rem, QUIET);
+          }
+          this.due(v);
+          for (let k = first(all, (n) => n[1] > v.from); k < all.length && all[k][0] < v.to; k++) {
+            const [a, b, n] = all[k], on = v.now >= a && v.now < b, tall = Math.max(7, step * 0.9);
+            pen2.globalAlpha = b < v.now ? 0.3 : 1;
+            this.box(v.x(a), y(n) + step / 2 - tall / 2, (b - a) * v.wide - 2, tall, tall / 2, on ? SPOT : "#6fd3c7");
+            pen2.globalAlpha = 1;
+            if (on) this.text(NAMES[((n + v.key) % 12 + 12) % 12], v.line - v.rem * 0.6, y(n) + step / 2, 1.5 * v.rem, SPOT, "right", 800);
+          }
+        }
+        guitar(v) {
+          const { pen: pen2 } = this, all = this.data.chords, top = v.h * 0.68, lane = v.h - top, now = first(all, (n) => n[1] > v.now), name2 = (k) => moved(all[k][2], v.key);
+          pen2.fillStyle = RAISED;
+          pen2.fillRect(0, top, v.w, lane);
+          for (let k = first(all, (n) => n[1] > v.from); k < all.length && all[k][0] < v.to; k++) {
+            const [a, b] = all[k], on = v.now >= a && v.now < b, x = v.x(a), wide = (b - a) * v.wide;
+            pen2.globalAlpha = b < v.now ? 0.3 : 1;
+            this.box(x + 1, top + 4, wide - 3, lane - 8, 6, on ? SPOT : LINE);
+            if (x + wide > 2.6 * v.rem) this.text(name2(k), Math.max(x, 0) + 0.5 * v.rem, top + lane / 2, Math.min(lane * 0.5, 1.6 * v.rem), on ? "#1d1600" : TEXT);
+            pen2.globalAlpha = 1;
+          }
+          this.due(v, top);
+          const size = Math.min(top * 0.95, v.w / (v.w < 32 * v.rem ? 2 : 4.2)), count = Math.min(4, Math.floor(v.w / size));
+          for (let i = 0; i < count && now + i < all.length; i++) {
+            const on = i === 0 && all[now][0] <= v.now;
+            pen2.globalAlpha = on ? 1 : 0.62;
+            this.shape(name2(now + i), (v.w - count * size) / 2 + i * size, 0, size, on ? SPOT : TEXT);
+            pen2.globalAlpha = 1;
+          }
+        }
+        /** A chord as the left hand sees it: six strings, the lowest on the left. */
+        shape(name2, x, y, size, color) {
+          const { pen: pen2 } = this, f = frets(name2), used = f.filter((n) => n > 0), base = Math.max(...used) > 4 ? Math.min(...used) : 1, gap = size * 0.1, left = x + size * 0.28, top = y + size * 0.34, deep = size * 0.145;
+          this.text(name2, x + size * 0.53, y + size * 0.11, size * 0.19, color, "center", 800);
+          pen2.strokeStyle = QUIET;
+          pen2.lineWidth = Math.max(1, size * 8e-3);
+          for (let s = 0; s < 6; s++) {
+            pen2.beginPath();
+            pen2.moveTo(left + s * gap, top);
+            pen2.lineTo(left + s * gap, top + 4 * deep);
+            pen2.stroke();
+          }
+          for (let n = 0; n < 5; n++) {
+            pen2.lineWidth = n === 0 && base === 1 ? size * 0.03 : Math.max(1, size * 8e-3);
+            pen2.beginPath();
+            pen2.moveTo(left, top + n * deep);
+            pen2.lineTo(left + 5 * gap, top + n * deep);
+            pen2.stroke();
+          }
+          if (base > 1) this.text(String(base), left - gap * 0.8, top + deep / 2, size * 0.085, TEXT, "right");
+          f.forEach((n, s) => {
+            if (n > 0) {
+              pen2.fillStyle = color;
+              pen2.beginPath();
+              pen2.arc(left + s * gap, top + (n - base + 0.5) * deep, gap * 0.42, 0, 7);
+              pen2.fill();
+            } else this.text(n ? "×" : "○", left + s * gap, top - size * 0.06, size * 0.075, QUIET, "center");
+          });
+        }
+      };
+    }
+  });
+
   // static/app.js
   var require_app = __commonJS({
     "static/app.js"(exports) {
@@ -1308,6 +1577,8 @@
       init_upload();
       init_songbook();
       init_taps();
+      init_use();
+      init_notes();
       init_i18n();
       translatePage();
       chooseLanguage(document.querySelector("#speak select"));
@@ -1399,7 +1670,11 @@
         return (_a = localStorage.getItem("karaoke." + k)) != null ? _a : d;
       };
       var key = 0;
+      var speed = 100;
+      var apart = false;
       var singers = [];
+      var rate = 1;
+      var loop = null;
       var ctx;
       var gains;
       var song = null;
@@ -1413,6 +1688,8 @@
       var ears;
       var heard;
       var turn = 0;
+      var use = new Use([$("#use"), $("#doing-what")], used);
+      var notes = new Notes($("#notes"));
       var party = new Party($("#party"));
       var scene = $("#scene");
       var pen2d = scene.getContext("2d");
@@ -1420,7 +1697,7 @@
       var wished = "video";
       var insists = false;
       function setStage(at) {
-        let back = wished;
+        let back = use.learning ? "plain" : wished;
         if (song && filmed(back) && !insists && (!song.video || (song.still || []).some(([a, b]) => at >= a && at < b))) {
           const all = Object.keys(SCENES);
           back = all[[...song.id].reduce((n, c) => n + c.charCodeAt(0), 0) % all.length];
@@ -1437,19 +1714,20 @@
         ctx = new AudioContext({ latencyHint: "playback" });
         heard = new SoundClock(ctx);
         setDelay(+load("delay", 0));
-        gains = { instrumental: ctx.createGain(), vocals: ctx.createGain() };
+        gains = { instrumental: ctx.createGain(), vocals: ctx.createGain(), drums: ctx.createGain(), guitar: ctx.createGain() };
         ears = new Ears(ctx);
         for (const g of Object.values(gains)) g.connect(ctx.destination);
         levels();
       }
-      var levels = () => {
-        if (gains) {
-          gains.instrumental.gain.value = +$("#music").value;
-          gains.vocals.gain.value = +$("#voice").value;
-        }
-      };
-      var now = (ms) => playing && startedAt !== null ? clamp3(heard.heard(ms) - startedAt, position, song.duration) : position;
-      var picture = new Picture(video, (ms) => playing && startedAt !== null ? heard.heard(ms) - startedAt : position, () => lighten());
+      function levels() {
+        if (!gains) return;
+        const music = +$("#music").value;
+        gains.instrumental.gain.value = music;
+        gains.vocals.gain.value = +$("#voice").value;
+        for (const p of ["drums", "guitar"]) gains[p].gain.value = use.has(p) ? +$("#" + p).value : music;
+      }
+      var now = (ms) => playing && startedAt !== null ? clamp3((heard.heard(ms) - startedAt) * rate, position, song.duration) : position;
+      var picture = new Picture(video, (ms) => playing && startedAt !== null ? (heard.heard(ms) - startedAt) * rate : position, () => lighten());
       function lighten() {
         if (!(song == null ? void 0 : song.small) || video.src.endsWith(song.small)) return;
         try {
@@ -1487,7 +1765,8 @@
           if (me !== turn || !buffers) return;
           heard.reset();
           const at = ctx.currentTime + 0.08;
-          startedAt = at - from;
+          rate = song.speed / 100;
+          startedAt = at - from / rate;
           sound(at);
           share(true);
           setTimeout(fetchAhead, 3e3);
@@ -1495,7 +1774,7 @@
         });
       }
       function sound(at) {
-        sources = Object.keys(gains).map((k) => {
+        sources = Object.keys(gains).filter((k) => buffers[k]).map((k) => {
           const s = ctx.createBufferSource();
           s.buffer = buffers[k];
           s.connect(gains[k]);
@@ -1517,34 +1796,139 @@
         key = clamp3(k, -6, 6);
         showKey(t("Changing the key…"));
         share();
+        change(500);
+      }
+      function change(wait) {
         clearTimeout(keyTimer);
-        const me = ++keyTurn, { id } = song, want = key;
+        const me = ++keyTurn, s = song, want = { key, speed, apart };
         keyTimer = setTimeout(() => __async(null, null, function* () {
           try {
-            const next = yield decoded(sounds(id, want));
-            if (me !== keyTurn || (song == null ? void 0 : song.id) !== id) return;
+            const next = yield decoded(sounds(s.id, want.key, want.apart, want.speed));
+            if (me !== keyTurn || song !== s) return;
+            const tuned = s.key !== want.key, at = ctx.currentTime + 0.1;
             buffers = next;
-            song.key = want;
-            if (playing && startedAt !== null && ctx.currentTime + 0.1 - startedAt < song.duration - 0.5) {
-              const at = ctx.currentTime + 0.1;
-              for (const s of sources) {
-                s.onended = null;
-                s.stop(at);
+            Object.assign(s, want);
+            mixer();
+            if (playing && startedAt !== null && (at - startedAt) * rate < s.duration - 0.5) {
+              const there = (at - startedAt) * rate;
+              for (const old of sources) {
+                old.onended = null;
+                old.stop(at);
               }
+              rate = s.speed / 100;
+              startedAt = at - there / rate;
               sound(at);
             }
             showKey();
-            api("songs/".concat(id, "/key"), "PUT", { key: want }).catch(() => {
+            showSpeed();
+            busy();
+            share();
+            if (tuned) api("songs/".concat(s.id, "/key"), "PUT", { key: want.key }).catch(() => {
             });
           } catch (e) {
-            if (me === keyTurn && (song == null ? void 0 : song.id) === id) {
-              key = song.key;
-              showKey(e.message);
-              share();
-            }
+            if (me !== keyTurn || song !== s) return;
+            const tuning = key !== s.key;
+            ({ key, speed, apart } = s);
+            showKey(tuning ? e.message : "");
+            showSpeed();
+            busy(tuning ? "" : e.message);
+            share();
           }
-        }), 500);
+        }), wait);
       }
+      var busy = (text = "") => {
+        $("#busy").textContent = text;
+      };
+      var memory = (id) => id === "music" ? id : use.learning ? "learn." + id : use.has(id) ? id : "along." + id;
+      function mixer() {
+        for (const id of ["music", "voice", "drums", "guitar"]) $("#" + id).value = load(memory(id), id !== "music" && !use.learning && use.has(id) ? 0 : 1);
+        for (const p of ["drums", "guitar"]) $("#".concat(p, "-vol")).hidden = !((song == null ? void 0 : song.apart) && use.has(p));
+        levels();
+      }
+      var suits = 0;
+      function suit() {
+        return __async(this, null, function* () {
+          const me = ++suits, s = song, gone = () => me !== suits || song !== s;
+          if (!s || !buffers) return;
+          notes.set(s.notes);
+          if (!use.apart || s.apart && (!use.learning || s.notes)) {
+            if (speed === s.speed) busy();
+            return;
+          }
+          busy(t("Loading the song…"));
+          try {
+            for (let d = s.parts ? null : yield api("songs/".concat(s.id, "/parts"), "POST", {}); d && !d.ready; d = yield api("songs/".concat(s.id, "/parts"))) {
+              if (gone()) return;
+              if (d.stage === "failed") throw new Error(message(d.error));
+              if (!d.stage) throw new Error(t("Something went wrong."));
+              busy([d.stage === "queued" ? t("Waiting for its turn") : d.stage === "notes" ? t("Writing down the notes") : t("Taking the instruments apart"), d.setup ? t("the first time also downloads AI models, about 1.1 GB") : d.left && d.stage !== "queued" ? remaining(d.left) : ""].filter(Boolean).join(" · "));
+              yield new Promise((r) => setTimeout(r, 1e3));
+            }
+            if (gone()) return;
+            s.parts = true;
+            if (use.learning && !s.notes) {
+              busy(t("Loading the song…"));
+              s.notes = yield api("songs/".concat(s.id, "/notes"));
+            }
+            if (gone()) return;
+            notes.set(s.notes);
+            if (s.apart) return speed === s.speed ? busy() : void 0;
+            apart = true;
+            change(0);
+          } catch (e) {
+            if (!gone()) busy(e.message);
+          }
+        });
+      }
+      function used() {
+        const learn = use.learning;
+        stage.dataset.use = use.mode;
+        $("#doing").textContent = use.summary;
+        for (const id of ["backs", "styles", "crowds", "surprise", "skip", "fix"]) $("#" + id).hidden = learn;
+        $("#practice").hidden = $("#notes").hidden = !learn;
+        if (!learn) {
+          loop = null;
+          showLoop();
+        }
+        mixer();
+        words2.refresh();
+        if (!song) return;
+        setStage(now());
+        share();
+        wake();
+        if (!learn && speed !== 100) {
+          speed = 100;
+          showSpeed();
+          change(0);
+        }
+        suit();
+      }
+      function showSpeed() {
+        $("#speed output").textContent = speed + " %";
+      }
+      function setSpeed(v) {
+        if (!song || !buffers || !use.learning) return;
+        speed = clamp3(v, 50, 100);
+        showSpeed();
+        busy(t("Changing the speed…"));
+        change(600);
+      }
+      function showLoop() {
+        $("#loop").textContent = !loop ? t("Repeat from here") : loop.to ? "".concat(t("Stop repeating"), " ").concat(clock(loop.from), "–").concat(clock(loop.to)) : t("Repeat until here");
+        $("#loop").setAttribute("aria-pressed", !!(loop == null ? void 0 : loop.to));
+      }
+      function setLoop() {
+        if (!song || !buffers || !use.learning) return;
+        const at = now();
+        if (!loop) loop = { from: at };
+        else if (loop.to) loop = null;
+        else if (at < loop.from) loop = { from: at, to: loop.from };
+        else loop.to = Math.max(at, loop.from + 1);
+        showLoop();
+        if (loop == null ? void 0 : loop.to) play(loop.from);
+      }
+      $("#speed").onclick = (e) => e.target.value && e.target.tagName === "BUTTON" && setSpeed(speed + +e.target.value);
+      $("#loop").onclick = setLoop;
       $("#key").onclick = (e) => e.target.value && e.target.tagName === "BUTTON" && setKey(key + +e.target.value);
       function pause() {
         position = now();
@@ -1578,8 +1962,8 @@
           yield ready;
           if (claim) mine = true;
           if (!mine || playing && startedAt === null || song && !buffers) return;
-          const ms = performance.now(), at = playing ? heard.heard(ms) - startedAt : position, on = stage.dataset;
-          api("show", "PUT", { id: song && buffers ? song.id : null, screen: screenId, playing, position: Math.max(0, at), at: shared.at(ms) - Math.min(0, at), nudge, back: on.back, style: on.style, music: +$("#music").value, voice: +$("#voice").value, key, singers }).catch(() => {
+          const ms = performance.now(), at = playing ? (heard.heard(ms) - startedAt) * rate : position, on = stage.dataset;
+          api("show", "PUT", { id: song && buffers && !use.learning ? song.id : null, screen: screenId, playing, position: Math.max(0, at), at: shared.at(ms) - Math.min(0, at), nudge, back: on.back, style: on.style, music: +$("#music").value, voice: +$("#voice").value, key, singers }).catch(() => {
           });
         });
       }
@@ -1606,10 +1990,11 @@
           }
         });
       }
-      function sounds(id, key2 = 0) {
-        const get = { id, key: key2, parts: {}, tell: () => {
-        } }, end = key2 ? "_".concat(key2 > 0 ? "+" : "-").concat(Math.abs(key2), ".flac") : ".flac";
-        get.files = Promise.all(["instrumental", "vocals"].map((n) => download("/media/".concat(id, "/").concat(n).concat(encodeURIComponent(end)), (now2, all) => {
+      function sounds(id, key2 = 0, apart2 = false, speed2 = 100) {
+        const names = apart2 ? ["rest", "vocals", "drums", "guitar"] : ["instrumental", "vocals"], other = "_".concat(key2 < 0 ? "-" : "+").concat(Math.abs(key2)).concat(speed2 === 100 ? "" : "@" + speed2, ".flac");
+        const get = { id, key: key2, apart: apart2, parts: {}, tell: () => {
+        } }, end = (n) => key2 || speed2 !== 100 || n === "rest" ? other : ".flac";
+        get.files = Promise.all(names.map((n) => download("/media/".concat(id, "/").concat(n).concat(encodeURIComponent(end(n))), (now2, all) => {
           get.parts[n] = [now2, all];
           get.tell();
         })));
@@ -1620,8 +2005,8 @@
       var decoded = (get) => {
         var _a;
         return (_a = get.ready) != null ? _a : get.ready = get.files.then((files) => __async(null, null, function* () {
-          const [instrumental, vocals] = yield Promise.all(files.map((f) => ctx.decodeAudioData(f)));
-          return { instrumental, vocals };
+          const [instrumental, vocals, drums, guitar] = yield Promise.all(files.map((f) => ctx.decodeAudioData(f)));
+          return { instrumental, vocals, drums, guitar };
         }));
       };
       function loading(text, part) {
@@ -1634,8 +2019,9 @@
       }
       function fetchAhead() {
         const s = nextUp.find((s2) => s2.ready);
-        if (!ctx || !s || !song || s.id === song.id || (ahead == null ? void 0 : ahead.id) === s.id && ahead.key === s.key) return;
-        const get = ahead = sounds(s.id, s.key);
+        const single = use.apart && !!(s == null ? void 0 : s.parts);
+        if (!ctx || !s || !song || s.id === song.id || use.learning || (ahead == null ? void 0 : ahead.id) === s.id && ahead.key === s.key && ahead.apart === single) return;
+        const get = ahead = sounds(s.id, s.key, single);
         if (document.documentElement.classList.contains("old")) return;
         decoded(get).catch(() => {
           if (ahead === get) ahead = null;
@@ -1663,9 +2049,16 @@
             setStage(0);
             key = (taken == null ? void 0 : taken.id) === id ? taken.key : s.key;
             singers = (taken == null ? void 0 : taken.id) === id ? taken.singers : [];
-            song.key = key;
+            speed = 100;
+            apart = use.apart && s.parts;
+            Object.assign(song, { key, speed, apart });
             taken = null;
+            loop = null;
+            showLoop();
             showKey();
+            showSpeed();
+            busy();
+            mixer();
             cheers = { good: 0, bad: 0 };
             picture.late = s.late || 0;
             document.title = [s.artist, s.track].filter(Boolean).join(" – ");
@@ -1676,7 +2069,7 @@
             else video.removeAttribute("src");
             audio();
             if (key) loading(t("Changing the key…"));
-            const get = (ahead == null ? void 0 : ahead.id) === id && ahead.key === key ? ahead : sounds(id, key);
+            const get = (ahead == null ? void 0 : ahead.id) === id && ahead.key === key && ahead.apart === apart ? ahead : sounds(id, key, apart);
             ahead = null;
             (get.tell = () => {
               const p = Object.values(get.parts);
@@ -1685,7 +2078,7 @@
               if (n === all) loading(t("Almost there…"));
               else loading(t("Loading the song: {0} of {1} MB", Math.round(n / 1e6), Math.round(all / 1e6)) + (left > 2 ? " · " + t("{0} s left", Math.round(left)) : ""), n / all);
             })();
-            const sound2 = yield decoded(get).catch(() => me === openId && decoded(sounds(id, key)));
+            const sound2 = yield decoded(get).catch(() => me === openId && decoded(sounds(id, s.key, s.apart)));
             if (me !== openId) return;
             buffers = sound2;
             words2.set(song.lyrics);
@@ -1695,6 +2088,8 @@
             icon();
             wake();
             tick();
+            suit();
+            if (use.learning) return;
             if (!s.lyrics.lines.length) $("#fix").click();
             else if (ctx.state === "running" || ((_a = navigator.userActivation) == null ? void 0 : _a.hasBeenActive)) play(0);
             if (performance.now() > elsewhere) share(true);
@@ -1711,6 +2106,10 @@
         rest(false);
         clearTimeout(keyTimer);
         keyTurn++;
+        suits++;
+        notes.set(null);
+        loop = null;
+        busy();
         halt();
         playing = false;
         turn++;
@@ -1744,7 +2143,9 @@
         const t2 = now(performance.now() + 12);
         words2.draw(t2 - nudge, stage.dataset.style);
         if (setStage(t2)) share();
-        perform(t2);
+        if (use.learning) notes.draw(t2, use.lesson, song.key, loop);
+        else perform(t2);
+        if (playing && startedAt !== null && (loop == null ? void 0 : loop.to) && t2 >= loop.to) play(loop.from);
         if (document.activeElement !== $("#seek") || !dragging) $("#seek").value = t2;
         $("#time").textContent = "".concat(clock(t2), " / ").concat(clock(song.duration));
         if (!usesVideo()) {
@@ -1801,6 +2202,13 @@
       function finish() {
         return __async(this, null, function* () {
           if (taps.on) return taps.save();
+          if (use.learning) {
+            if (loop == null ? void 0 : loop.to) return play(loop.from);
+            pause();
+            position = 0;
+            $("#big-play").hidden = false;
+            return;
+          }
           const { id } = song;
           pause();
           position = 0;
@@ -1834,13 +2242,13 @@
       }
       function count() {
         if (!resting) return;
-        const s = nextUp.find((s2) => s2.ready), first = s || nextUp[0];
-        $("#upnext").hidden = !first;
+        const s = nextUp.find((s2) => s2.ready), first2 = s || nextUp[0];
+        $("#upnext").hidden = !first2;
         $("#wait").hidden = !s || resting.left === null;
         $("#next").textContent = s ? t("Start now") : t("Songbook");
-        if (!first) return;
-        $("#upnext strong").textContent = people(first.singers) || name(first);
-        $("#upnext span").textContent = [people(first.singers) && name(first), !s ? t("still being prepared") : resting.left === null ? "" : t("starts in {0} s", resting.left)].filter(Boolean).join(" · ");
+        if (!first2) return;
+        $("#upnext strong").textContent = people(first2.singers) || name(first2);
+        $("#upnext span").textContent = [people(first2.singers) && name(first2), !s ? t("still being prepared") : resting.left === null ? "" : t("starts in {0} s", resting.left)].filter(Boolean).join(" · ");
       }
       $("#wait").onclick = () => {
         resting.left = null;
@@ -1856,6 +2264,7 @@
           rest(false);
           const next = yield api("next/take", "POST", {}).catch(() => ({}));
           taken = next.id ? next : null;
+          if (next.id && use.learning) use.set({ mode: "perform" });
           if (next.id && next.id === location.hash.slice(1)) open(next.id);
           else location.hash = next.id || "";
         });
@@ -1870,7 +2279,7 @@
             $("#qr").innerHTML = p.qr;
             $("#join-url").textContent = $("#join-url").href = p.url;
           }
-          const first = p.next.find((s) => s.ready), line = first ? t("Next: {0}", entry(first)) : "";
+          const first2 = p.next.find((s) => s.ready), line = first2 ? t("Next: {0}", entry(first2)) : "";
           if (p.next.length > nextUp.length && !stage.hidden) wake();
           nextUp = p.next;
           fetchAhead();
@@ -1890,7 +2299,7 @@
             i ? iconButton("top", t("Move to the top"), () => api("next/".concat(s.id, "/first"), "POST", {}).catch(sorry)) : el3("span"),
             iconButton("remove", t("Remove"), () => api("next/" + s.id, "DELETE").catch(sorry))
           )));
-          $("#start").hidden = !first;
+          $("#start").hidden = !first2;
           if (stage.hidden) book.show();
         });
       }
@@ -1958,7 +2367,7 @@
       function wake() {
         stage.classList.remove("idle");
         clearTimeout(idle);
-        if (playing && $("#panel").hidden) idle = setTimeout(() => stage.classList.add("idle"), 2600);
+        if (playing && $("#panel").hidden && !use.learning) idle = setTimeout(() => stage.classList.add("idle"), 2600);
       }
       function choose(group, key2, fallback) {
         const set = (v) => {
@@ -2024,21 +2433,23 @@
       $("#check").onclick = () => check(true);
       $("#checked").onclick = () => check(false);
       $("#synctest").onclick = $("#delay").onclick = (e) => e.target.value && e.target.tagName === "BUTTON" && setDelay(+load("delay", 0) + +e.target.value);
-      for (const [id, d] of [["music", 1], ["voice", 0]]) {
-        $("#" + id).value = load(id, d);
-        $("#" + id).oninput = (e) => {
-          save(id, e.target.value);
-          levels();
-        };
-      }
+      for (const id of ["music", "voice", "drums", "guitar"]) $("#" + id).oninput = (e) => {
+        save(memory(id), e.target.value);
+        levels();
+      };
       choose("#styles", "style", "fill");
       choose("#backs", "back", "video");
       choose("#crowds", "crowd", "on");
+      used();
       $("#look").onclick = () => {
         const p = $("#panel");
         p.hidden = !p.hidden;
         $("#look").setAttribute("aria-expanded", !p.hidden);
         wake();
+      };
+      $("#doing").onclick = () => {
+        $("#look").click();
+        $("#panel").scrollTop = 0;
       };
       var pressNext = (group, random2) => {
         const all = [...document.querySelectorAll(group + " button")], i = all.findIndex((b) => b.ariaPressed === "true");
@@ -2115,6 +2526,7 @@
         const small = stage.clientWidth < 900 || stage.clientHeight < 480;
         stage.classList.toggle("small", small);
         if (small && $("#mix").parentNode !== $("#panel")) $("#panel").append($("#mix"), $("#surprise"), $("#fix"));
+        $("#doing").hidden = small;
         if (!small && $("#mix").parentNode === $("#panel")) {
           $("#time").after($("#mix"));
           $("#look").before($("#surprise"));
@@ -2131,14 +2543,19 @@
         else if (e.key === "ArrowLeft" && !range) seek(now() - 5);
         else if (e.key === "ArrowRight" && !range) seek(now() + 5);
         else if (e.key === "f") full();
-        else if (e.key === "s") pressNext("#backs");
+        else if (e.key === "+") setKey(key + 1);
+        else if (e.key === "-") setKey(key - 1);
+        else if (e.key === "Escape") location.hash = "";
+        else if (use.learning) {
+          if (e.key === "r") setLoop();
+          else if (e.key === ",") setSpeed(speed - 10);
+          else if (e.key === ".") setSpeed(speed + 10);
+          else return;
+        } else if (e.key === "s") pressNext("#backs");
         else if (e.key === "l") pressNext("#styles");
         else if (e.key === "x") surprise();
         else if (e.key === "c") party.confetti();
         else if (e.key === "n") skip();
-        else if (e.key === "+") setKey(key + 1);
-        else if (e.key === "-") setKey(key - 1);
-        else if (e.key === "Escape") location.hash = "";
         else return;
         e.preventDefault();
         wake();

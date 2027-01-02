@@ -40,7 +40,8 @@ STATIC = pipeline.Path(__file__).parent / "static"
 MEDIA = {".flac": "audio/flac", ".mp4": "video/mp4", ".jpg": "image/jpeg"}
 
 jobs = {}             # song id -> {stage, title, error, since}
-todo = queue.Queue()
+splits = {}           # the same for finished songs whose instruments are taken apart. If that fails, the song must stay.
+todo = queue.Queue()  # (what to do, song id)
 MAX_WAITING = 20
 party = {"url": None, "qr": None}     # address for guests
 changed = threading.Event()      # the queue, or a key in it
@@ -64,19 +65,21 @@ def tell(**event):
 def worker():
     helper = work.Helper()
     while True:
-        vid = todo.get()
-        job = jobs[vid]
+        what, vid = todo.get()
+        mine = splits if what == "split" else jobs
+        job = mine[vid]
 
         def report(stage):
             if stage and stage != job["stage"]:
                 job.update(stage=stage, since=time.time())
 
         try:
-            helper.prepare(vid, report)
-            jobs.pop(vid, None)
-            pace.cache_clear()
-            tell(type="songs")
-            tell(type="next")
+            helper.prepare(vid, report, what)
+            mine.pop(vid, None)
+            if mine is jobs:
+                pace.cache_clear()
+                tell(type="songs")
+                tell(type="next")
         except Problem as e:
             job.update(stage="failed", error=str(e))
         except Exception as e:
@@ -87,7 +90,7 @@ def worker():
         finally:
             if todo.empty() or job["stage"] == "failed":      # gives its memory back
                 helper.close()
-            if job["stage"] == "failed":      # don't leave half a song and its large wav files behind
+            if job["stage"] == "failed" and mine is jobs:      # don't leave half a song and its large wav files behind
                 shutil.rmtree(SONGS / vid, ignore_errors=True)
                 turns.drop(vid)
                 tell(type="next")
@@ -248,7 +251,7 @@ def songs():
 def enqueue(vid, meta):
     jobs.pop(vid, None)      # a second try goes to the end of the line
     jobs[vid] = {"stage": "queued", "title": meta["title"], "duration": meta["duration"], "error": None, "since": time.time()}
-    todo.put(vid)
+    todo.put(("process", vid))
 
 
 @app.post("/api/songs")
@@ -309,6 +312,9 @@ def remove(vid: str):
         if jobs[vid]["stage"] != "failed":
             raise HTTPException(409, "This song is still being prepared.")
         jobs.pop(vid)
+    if splits.get(vid, {"stage": "failed"})["stage"] != "failed":
+        raise HTTPException(409, "This song is still being prepared.")
+    splits.pop(vid, None)
     if f.is_dir():
         shutil.rmtree(f)
         pipeline.memory(vid, forget=True)
@@ -323,7 +329,42 @@ def song(vid: str):
     extra = lambda name: json.loads(f.read_text("utf8")) if (f := folder_of(vid) / name).exists() else []
     small = "small.mp4" if m.get("video") and (folder_of(vid) / "small.mp4").exists() else None
     return {**m, "small": small, "key": pipeline.memory(vid).get("key", 0), "lyrics": json.loads((folder_of(vid) / "lyrics.json").read_text("utf8")),
-            "beats": extra("beats.json"), "still": extra("still.json")}
+            "beats": extra("beats.json"), "still": extra("still.json"), "parts": pipeline.has_parts(folder_of(vid))}
+
+
+@app.get("/api/songs/{vid}/parts")
+def parts(vid: str):
+    """Whether the instruments of a song can be played on their own, and how far that is."""
+    meta = meta_of(vid)
+    job, speed = splits.get(vid), pace()
+    if not job:
+        return {"ready": pipeline.has_parts(folder_of(vid)), "stage": None}
+    # Measured against the time that taking the voice out needs.
+    need = {"queued": 1.4, "parts": 1.4, "notes": .5}.get(job["stage"], 0) * (speed["separate"] if speed else 0) * meta["duration"] / 60
+    left = speed and max(1, need - (time.time() - job["since"]) * (job["stage"] != "queued"))
+    return {"ready": False, "stage": job["stage"], "error": job["error"], "left": left and round(left),
+            "setup": not (pipeline.MODELS / pipeline.DRUMS_MODEL).exists()}
+
+
+@app.post("/api/songs/{vid}/parts", dependencies=[Depends(stage_only)])
+def make_parts(vid: str):
+    """Takes the instruments of a song apart, for playing along."""
+    meta_of(vid)
+    if not pipeline.has_parts(folder_of(vid)) and splits.get(vid, {"stage": "failed"})["stage"] == "failed":
+        if shutil.disk_usage(SONGS).free < 2 * 1024 ** 3:
+            raise Problem("There is not enough free space on the disk.")
+        splits[vid] = {"stage": "queued", "error": None, "since": time.time()}
+        todo.put(("split", vid))
+    return parts(vid)
+
+
+@app.get("/api/songs/{vid}/notes")
+def get_notes(vid: str):
+    """What the drums, the guitar and the singer do, for learning it."""
+    meta_of(vid)
+    if not pipeline.has_parts(folder_of(vid)):
+        raise HTTPException(404)
+    return json.loads((folder_of(vid) / "notes.json").read_text("utf8"))
 
 
 @app.get("/api/songs/{vid}/candidates")
@@ -381,7 +422,7 @@ def waiting(s, address):
     m = meta_of(s["id"]) if ready else jobs.get(s["id"], {})
     return {k: m.get(k) for k in ("title", "artist", "track", "duration")} | {
         "id": s["id"], "ready": ready, "singers": s["singers"], "votes": len(s["votes"]), "voted": address in s["votes"],
-        "mine": s["address"] == address, "key": pipeline.memory(s["id"]).get("key", 0) if s["key"] is None else s["key"]}
+        "mine": s["address"] == address, "parts": ready and pipeline.has_parts(folder_of(s["id"])), "key": pipeline.memory(s["id"]).get("key", 0) if s["key"] is None else s["key"]}
 
 
 @app.get("/api/party")
@@ -522,10 +563,12 @@ async def events():
 @app.get("/media/{vid}/{name}")
 def media(vid: str, name: str):
     p = folder_of(vid) / name
-    other = re.fullmatch(r"(vocals|instrumental)_([+-]\d)\.flac", name)      # the song in another key, made when first asked for
-    if other and is_ready(vid) and 0 < abs(int(other[2])) <= pipeline.KEYS:
-        return FileResponse(pipeline.in_key(p.parent, other[1], int(other[2])), media_type="audio/flac")
-    if not re.fullmatch(r"(vocals|instrumental|video|small|cover)\.\w+", name) or p.suffix not in MEDIA or not p.is_file():
+    other = re.fullmatch(r"([a-z]+)_([+-]\d)(?:@(\d\d))?\.flac", name)      # in another key or speed, or without instruments: made when first asked for
+    if other and other[1] in pipeline.SOUNDS and is_ready(vid) and (pipeline.has_parts(p.parent) or other[1] in ("vocals", "instrumental")):
+        key, speed = int(other[2]), int(other[3] or 100)
+        if abs(key) <= pipeline.KEYS and speed in pipeline.SPEEDS and (key or other[3] or other[1] == "rest"):
+            return FileResponse(pipeline.in_key(p.parent, other[1], key, speed), media_type="audio/flac")
+    if not re.fullmatch(r"(vocals|instrumental|drums|guitar|video|small|cover)\.\w+", name) or p.suffix not in MEDIA or not p.is_file():
         raise HTTPException(404)
     return FileResponse(p, media_type=MEDIA[p.suffix])
 

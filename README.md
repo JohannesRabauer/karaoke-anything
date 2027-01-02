@@ -64,10 +64,32 @@ singer back quietly when you need help, and *Fix lyrics* swaps or edits the text
 | C | confetti |
 | N | skip to the next song |
 | +, − | higher or lower key |
+| R | while learning: start and end of the part to repeat |
+| , . | while learning: slower, faster |
 | F, Esc | full screen, back to the songbook |
 
 **Too high for you?** *Show* → *Key* moves the song up or down by up to six semitones, at the same speed. The song goes
 on in the old key until the new one is ready, which takes 10 to 15 seconds. The app remembers the key for each song.
+
+**Want to play instead of sing?** Under *Perform*, tick what you do yourself: singing, drums, guitar, or several of them.
+The song plays the rest. A slider for each part brings the original back quietly when you need help.
+
+**Want to learn a part first?** *Learn* shows what to play or sing, moving towards a yellow line:
+
+- **Drums:** cymbals, toms, snare and kick, each on a line of its own
+- **Guitar:** the chords with their fingering, and which ones come next
+- **Singing:** how high and how long each note is
+
+Slow the song down to 50 % without changing its key, and repeat a difficult part until it works. Keys: R sets the start
+and the end of the repeated part, comma and full stop change the speed. A new speed takes about 20 seconds to get ready.
+
+The notes are written down by ear, with some mistakes. Kick and snare are the most reliable, toms the least. Only major
+and minor chords are recognised, so songs made of riffs show few useful ones. There is no tablature, because single
+guitar notes came out too unreliable.
+
+The first time you play drums or guitar or learn a song, the app takes it apart. That took about 2 minutes for a song of
+4:20 on an RTX 3060 laptop. Each song then needs about 50 MB more, and about 200 MB while you practise it slowly. The
+very first time also downloads AI models of about 1.1 GB.
 
 **A line comes too early or too late?** *Fix lyrics* lists the lines the app is unsure about. Click one, and tap the
 space bar whenever a line begins.
@@ -118,6 +140,9 @@ New-NetFirewallRule -DisplayName "Karaoke" -Direction Inbound -Protocol TCP -Loc
 |---|---|
 | Read music and video files | [FFmpeg](https://ffmpeg.org) |
 | Split voice and music | BS-Roformer, through [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) |
+| Take out drums or guitar | BS-Roformer SW, a model for six instruments, also through audio-separator |
+| Write down the drums | MDX23C DrumSep, which splits them into single drums, and [`notes.py`](notes.py), which finds the strokes |
+| Write down chords and melody | Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) and [`notes.py`](notes.py) |
 | Hear what is sung | Whisper large-v3, through [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
 | Look up lyrics, if you turn it on | [LRCLIB](https://lrclib.net), picking the version that best matches what was heard |
 | Time every letter | Meta's MMS acoustic model and a Viterbi search in [`align.py`](align.py) |
@@ -159,13 +184,14 @@ short demo song.
 | `align.py` | word and letter timing |
 | `mend.py` | corrects published lyrics where the recording differs from them |
 | `turns.py` | who sings what next |
+| `notes.py` | writes down drums, chords and melody |
 | `beats.py` | finds the beats the crowd waves to |
 | `work.py` | prepares songs in a program of its own, which gives its memory back when it is done |
 | `picture.py` | finds videos that are only a still picture |
 | `launcher/` | the Windows program, which unpacks and starts all of this |
 | `site/` | the [website](https://johannesrabauer.github.io/karaoke-anything/) |
 | `static/old/` | the same pages converted for older browsers, such as those in TVs. Made by `tools/old/build.cjs`, so run that after a change in `static/` |
-| `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together |
+| `static/` | the web pages; `show.js` draws the stages, `words.js` the lyrics, `sync.js` keeps picture and sound together, `notes.js` draws the notes to learn |
 
 Tests: `uv run --group dev pytest`. Pushing a tag such as `v1.2.5` that matches the version in `pyproject.toml`
 builds the `.exe` and a zip, starts both on a clean Windows machine, and publishes the release. `bash tools/build_exe.sh`
@@ -188,6 +214,10 @@ The code is under the [MIT licence](LICENSE). The parts it downloads on first us
 - **Voice separation:** a model from the [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui)
   community, through [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (MIT). Thanks to
   Anjok07, aufr33 and everyone who trains and shares these models.
+- **Drums and guitar:** the BS-Roformer SW model shared by jarredou, and the MDX23C DrumSep model by aufr33 and jarredou.
+  The licence of the first is not clear: copies of it name different ones. I found none stated for the second. They are
+  only downloaded when you play drums or guitar, or use *Learn*.
+- **Chords and melody:** Basic Pitch by Spotify (Apache 2.0).
 - **Speech recognition:** Whisper by OpenAI (MIT).
 - **Word timing:** Meta's MMS model, for **non-commercial use only** (CC BY-NC 4.0). So don't use this app commercially
   as it is.

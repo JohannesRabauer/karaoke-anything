@@ -196,3 +196,73 @@ def test_another_key(host, guest):
     host.post(f"/api/songs/{DEMO}/sung", json={})
     assert host.get("/api/songs").json()["songs"][0]["sung"] == 1
     assert guest.post(f"/api/songs/{DEMO}/sung", json={}).status_code == 403
+
+
+def test_playing_along(host, guest, monkeypatch):
+    import soundfile as sf
+    module, pipeline = sys.modules["app"], sys.modules["pipeline"]
+    pipeline.prepare_tools()
+    folder, url = pipeline.SONGS / DEMO, f"/api/songs/{DEMO}/parts"
+    module.show.clear()
+    before = {f.name: f.read_bytes() for f in folder.glob("*.*")}
+    assert host.get(f"/api/songs/{DEMO}").json()["parts"] is False and host.get(url).json() == {"ready": False, "stage": None}
+    assert guest.post(url, json={}).status_code == 403
+    assert guest.get(f"/media/{DEMO}/rest_%2B0.flac").status_code == guest.get(f"/api/songs/{DEMO}/notes").status_code == 404
+    waiting = module.todo.qsize()
+    assert host.post(url, json={}).json()["stage"] == host.post(url, json={}).json()["stage"] == "queued"
+    assert module.todo.qsize() == waiting + 1      # asking twice is the same as asking once
+    assert host.delete(f"/api/songs/{DEMO}").status_code == 409
+
+    def pretend(wav, out, model, names):      # every part is a quarter of the music
+        music, rate = sf.read(folder / "instrumental.flac")
+        assert np.abs(sf.read(wav)[0]).max() <= 1
+        for n in names:
+            sf.write(out / f"{n}.wav", music * .125, rate, subtype="FLOAT")
+    monkeypatch.setattr(pipeline, "separate", pretend)
+    monkeypatch.setattr(pipeline.notes, "load_model", lambda folder: None)
+    monkeypatch.setattr(pipeline.notes, "keys", lambda model, mono: np.zeros((1000, 88)))
+    stages = []
+    pipeline.split(DEMO, stages.append)
+    module.splits.clear()
+    assert stages == ["parts", "notes"]
+    assert {f.name: f.read_bytes() for f in folder.glob("*.*") if f.name in before} == before and not (folder / "parts").exists()
+    assert host.get(url).json()["ready"] and host.get(f"/api/songs/{DEMO}").json()["parts"]
+    found = guest.get(f"/api/songs/{DEMO}/notes").json()
+    assert found["drums"]["kick"] and found["chords"] == found["voice"] == []
+    assert guest.get(f"/media/{DEMO}/rest_%2B0.flac").status_code == guest.get(f"/media/{DEMO}/drums.flac").status_code == 200
+    read = lambda n: sf.read(folder / n)[0]
+    assert np.abs(read("rest_+0.flac") + read("drums.flac") + read("guitar.flac") - read("instrumental.flac")).max() < 1e-3
+    assert guest.get(f"/media/{DEMO}/rest_-2@50.flac").status_code == guest.get(f"/media/{DEMO}/vocals_%2B0@50.flac").status_code == 200
+    assert abs(len(read("rest_-2@50.flac")) - 2 * len(read("instrumental.flac"))) < 50
+    other = pipeline.SONGS / "another"
+    other.mkdir()
+    for name in ("vocals_+0@70.flac", "vocals_+2.flac", "drums_+0@70.flac"):
+        (other / name).touch()
+    assert guest.get(f"/media/{DEMO}/vocals_%2B0@60.flac").status_code == 200      # slow copies are kept for one song only
+    assert sorted(f.name for f in other.iterdir()) == ["drums_+0@70.flac", "vocals_+2.flac"]
+    for f in other.iterdir():
+        f.unlink()
+    other.rmdir()
+    for bad in ("drums_%2B0.flac", "bass.flac", "parts_%2B0.flac", "rest_%2B9.flac", "rest_%2B0@55.flac", "rest_%2B0@40.flac"):
+        assert guest.get(f"/media/{DEMO}/{bad}").status_code == 404
+
+
+def test_a_failed_split_keeps_the_song(host, monkeypatch):
+    module, pipeline = sys.modules["app"], sys.modules["pipeline"]
+
+    class Broken:
+        def prepare(self, vid, report, what):
+            raise pipeline.Problem("no luck") if what == "split" else SystemExit
+
+        def close(self): pass
+    job = {"stage": "queued", "error": None, "since": 0}
+    waiting = __import__("queue").Queue()
+    waiting.put(("split", DEMO)), waiting.put(("process", "stop"))
+    monkeypatch.setattr(module, "todo", waiting)
+    monkeypatch.setattr(module, "splits", {DEMO: job})
+    monkeypatch.setattr(module, "jobs", {"stop": {"stage": "queued"}})
+    monkeypatch.setattr(module.work, "Helper", Broken)
+    with pytest.raises(SystemExit):
+        module.worker()
+    assert host.get(f"/api/songs/{DEMO}/parts").json()["error"] == "no luck"
+    assert host.get(f"/api/songs/{DEMO}").status_code == 200 and (pipeline.SONGS / DEMO / "vocals.flac").exists()

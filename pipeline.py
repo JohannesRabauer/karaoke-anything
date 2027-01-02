@@ -16,11 +16,15 @@ import align
 import beats
 import lyrics
 import mend
+import notes
 import picture
 
 HOME = Path(os.environ.get("KARAOKE_HOME", Path.home() / ".karaoke"))
 SONGS, MODELS = HOME / "songs", HOME / "models"
 SEPARATOR = os.environ.get("KARAOKE_SEPARATOR", "model_bs_roformer_ep_317_sdr_12.9755.ckpt")
+PARTS_MODEL = "BS-Roformer-SW.ckpt"
+DRUMS_MODEL = "MDX23C-DrumSep-aufr33-jarredou.ckpt"
+PARTS = ("drums", "guitar")      # instruments a song can be played without, for playing along
 WHISPER = os.environ.get("KARAOKE_WHISPER", "large-v3")
 MAX_MINUTES = 15
 MAX_BYTES = 3 * 1024 ** 3
@@ -134,21 +138,34 @@ def memory(vid, forget=False, **change):
         return all_.get(vid, {})
 
 
-_keys = {"vocals": threading.Lock(), "instrumental": threading.Lock()}
+SOUNDS = ("vocals", "instrumental", *PARTS, "rest")
+SPEEDS = range(50, 101, 10)      # percent
+_keys = {name: threading.Lock() for name in SOUNDS}
 
 
-def in_key(folder: Path, name, key):
-    """The path of `name` (vocals or instrumental) moved by `key` semitones, at the same speed."""
-    out = folder / f"{name}_{key:+d}.flac"
+def in_key(folder: Path, name, key, speed=100):
+    """The path of one of the SOUNDS moved by `key` semitones, at `speed` percent, each without changing the other.
+    "rest" is the music without any of the PARTS. It is not stored with the song, so it is made here in every case."""
+    out = folder / f"{name}_{key:+d}{'' if speed == 100 else f'@{speed}'}.flac"
     with _keys[name]:
         if not out.exists():
             tmp = folder / f"{name}_key.tmp"
             keep = ":formant=preserved" if name == "vocals" else ""
-            ffmpeg("-i", folder / f"{name}.flac", "-af", f"rubberband=pitchq=quality:pitch={2 ** (key / 12):.6f}{keep}",
-                   "-sample_fmt", "s16", "-c:a", "flac", "-compression_level", 3, "-f", "flac", tmp)
+            tune = f"rubberband=pitchq=quality:tempo={speed / 100}:pitch={2 ** (key / 12):.6f}{keep}" if key or speed != 100 else "anull"
+            if name == "rest":
+                files = [x for p in ("instrumental", *PARTS) for x in ("-i", folder / f"{p}.flac")]
+                less = "".join(f"[{i}]aeval=-val(ch):c=same[less{i}];" for i in range(1, len(PARTS) + 1))
+                each = "".join(f"[less{i}]" for i in range(1, len(PARTS) + 1))
+                take = (*files, "-filter_complex", f"{less}[0]{each}amix=inputs={len(PARTS) + 1}:duration=first:normalize=0,{tune}")
+            else:
+                take = ("-i", folder / f"{name}.flac", "-af", tune)
+            ffmpeg(*take, "-sample_fmt", "s16", "-c:a", "flac", "-compression_level", 3, "-f", "flac", tmp)
             tmp.replace(out)
-            # The two latest keys stay, so that a library of songs doesn't fill the disk.
-            for old in sorted(folder.glob(f"{name}_[+-]*.flac"), key=lambda p: -p.stat().st_mtime)[2:]:
+            # The two latest stay, so that a library of songs doesn't fill the disk. Slow ones are large, so only one song has them.
+            olds = sorted(folder.glob(f"{name}_[+-]*.flac"), key=lambda p: -p.stat().st_mtime)[2:]
+            if speed != 100:
+                olds += [p for p in folder.parent.glob(f"*/{name}_[+-]*@*.flac") if p.parent != folder]
+            for old in olds:
                 try:
                     old.unlink()
                 except OSError:      # still being played
@@ -162,8 +179,8 @@ def ffmpeg(*args):
         raise RuntimeError("ffmpeg: " + r.stderr[-400:])
 
 
-def read16k(path):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+def read16k(path, rate=16000):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
                        capture_output=True, check=True)
     return np.frombuffer(r.stdout, np.float32)
 
@@ -175,8 +192,8 @@ def free_gpu():
         torch.cuda.empty_cache()
 
 
-def separate(wav: Path, folder: Path, model=None):
-    """Split a stereo wav into vocals.wav and instrumental.wav."""
+def separate(wav: Path, folder: Path, model=None, names=None):
+    """Split a stereo wav into vocals.wav and instrumental.wav, or into what `names` says: {what the model calls it: file name}."""
     import torch
     from audio_separator.separator import Separator
     MODELS.mkdir(parents=True, exist_ok=True)
@@ -186,9 +203,50 @@ def separate(wav: Path, folder: Path, model=None):
                     mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
                                  "overlap": 2, "pitch_shift": 0})
     sep.load_model(model or SEPARATOR)
-    sep.separate(str(wav), {"Vocals": "vocals", "Instrumental": "instrumental", "Other": "instrumental"})
+    sep.separate(str(wav), names or {"Vocals": "vocals", "Instrumental": "instrumental", "Other": "instrumental"})
     del sep
     free_gpu()
+
+
+def has_parts(folder: Path):
+    return all((folder / name).exists() for name in (*(f"{p}.flac" for p in PARTS), "notes.json"))
+
+
+def split(vid, report=lambda stage: None):
+    """Takes the drums and the guitar out of a finished song, and writes down what they and the singer do.
+    All of it is stored next to the song, which itself stays as it is."""
+    folder = SONGS / vid
+    if has_parts(folder):
+        return
+    work = folder / "parts"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir()
+    try:
+        report("parts")
+        # The model knows complete songs, so it gets the voice, too. Each loud part would be made quieter to fit into its
+        # file and then no longer cancel out in the music. At half the volume they all fit.
+        ffmpeg("-i", folder / "vocals.flac", "-i", folder / "instrumental.flac", "-filter_complex",
+               "[0][1]amix=inputs=2:normalize=0:weights=0.5 0.5", "-c:a", "pcm_f32le", work / "mix.wav")
+        separate(work / "mix.wav", work, PARTS_MODEL, {n: n for n in ("vocals", "drums", "bass", "guitar", "piano", "other")})
+        report("notes")
+        kit = ("kick", "snare", "toms", "hh", "ride", "crash")
+        separate(work / "drums.wav", work, DRUMS_MODEL, {n: n for n in kit})
+        found = {"version": notes.VERSION, "drums": notes.drums({n: read16k(work / f"{n}.wav", 44100) for n in kit})}
+        model = notes.load_model(MODELS)
+        hear = lambda *names: sum(read16k(work / f"{n}.wav", notes.RATE) for n in names)
+        strings, others = hear("guitar"), hear("piano", "other")
+        # Without much of a guitar, the chords of the other instruments are what a guitar would play.
+        upper = strings if np.mean(strings ** 2) > .1 * np.mean(others ** 2) else strings + others
+        found["chords"] = notes.chords(notes.keys(model, upper), notes.keys(model, hear("bass")))
+        voice = hear("vocals")
+        found["voice"] = notes.melody(notes.keys(model, voice), voice)
+        (work / "notes.json").write_text(json.dumps(found), "utf8")
+        for p in PARTS:
+            ffmpeg("-i", work / f"{p}.wav", "-af", "volume=2", "-c:a", "flac", "-sample_fmt", "s16", work / f"{p}.flac")
+        for name in (*(f"{p}.flac" for p in PARTS), "notes.json"):
+            (work / name).replace(folder / name)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _load_whisper():

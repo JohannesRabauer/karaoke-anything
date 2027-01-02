@@ -1,10 +1,12 @@
 import { Ears, Party, SCENES } from "./show.js";
 import { light, Picture, SharedClock, SoundClock } from "./sync.js";
-import { showJobs } from "./jobs.js";
+import { remaining, showJobs } from "./jobs.js";
 import { Words } from "./words.js";
 import { uploads } from "./upload.js";
 import { Songbook, card, clock, el, entry, iconButton, name, people, singer } from "./songbook.js";
 import { Taps } from "./taps.js";
+import { Use } from "./use.js";
+import { Notes } from "./notes.js";
 import { chooseLanguage, lang, message, t, translatePage } from "./i18n.js";
 
 translatePage();
@@ -65,15 +67,19 @@ $("#online input").onchange = e => api("settings", "PUT", { online: e.target.che
 const stage = $("#stage"), video = $("#video"), words = new Words({ root: $("#lyrics"), box: $("#lines"), ball: $("#ball"), count: $("#count") });
 const save = (k, v) => localStorage.setItem("karaoke." + k, v);
 const load = (k, d) => localStorage.getItem("karaoke." + k) ?? d;
-let key = 0, singers = [];      // of the song on stage
+/* What is wished for the song on stage: its key, its speed in percent, and whether its instruments are played one by one.
+   What is played is in song.key, song.speed and song.apart, since the server needs a while for a new sound. */
+let key = 0, speed = 100, apart = false, singers = [];
+let rate = 1, loop = null;      // how fast the song goes right now, and what is repeated: {from, to} in seconds
 let ctx, gains, song = null, buffers = null, sources = [], playing = false, startedAt = 0, position = 0, nudge = 0, frame, ears, heard, turn = 0;
+const use = new Use([$("#use"), $("#doing-what")], used), notes = new Notes($("#notes"));
 const party = new Party($("#party")), scene = $("#scene"), pen2d = scene.getContext("2d");
 /* Where the video is only a still picture, or there is none, a stage of the show steps in. Which one depends on the song.
    As soon as the pictures move again, the video is back. Somebody who picks the video during such a part gets to see it. */
 const filmed = b => b === "video" || b === "dim";
 let wished = "video", insists = false;
 function setStage(at) {
-  let back = wished;
+  let back = use.learning ? "plain" : wished;
   if (song && filmed(back) && !insists && (!song.video || (song.still || []).some(([a, b]) => at >= a && at < b))) {
     const all = Object.keys(SCENES);
     back = all[[...song.id].reduce((n, c) => n + c.charCodeAt(0), 0) % all.length];
@@ -90,15 +96,20 @@ function audio() {
   ctx = new AudioContext({ latencyHint: "playback" });
   heard = new SoundClock(ctx);
   setDelay(+load("delay", 0));
-  gains = { instrumental: ctx.createGain(), vocals: ctx.createGain() };
+  gains = { instrumental: ctx.createGain(), vocals: ctx.createGain(), drums: ctx.createGain(), guitar: ctx.createGain() };
   ears = new Ears(ctx);
   for (const g of Object.values(gains)) g.connect(ctx.destination);
   levels();
 }
-const levels = () => { if (gains) { gains.instrumental.gain.value = +$("#music").value; gains.vocals.gain.value = +$("#voice").value; } };
+function levels() {
+  if (!gains) return;
+  const music = +$("#music").value;
+  gains.instrumental.gain.value = music; gains.vocals.gain.value = +$("#voice").value;
+  for (const p of ["drums", "guitar"]) gains[p].gain.value = use.has(p) ? +$("#" + p).value : music;
+}
 // What the audience hears at a moment, including the delay of the speakers. While a start is being prepared, time stands still.
-const now = (ms) => playing && startedAt !== null ? clamp(heard.heard(ms) - startedAt, position, song.duration) : position;
-const picture = new Picture(video, ms => playing && startedAt !== null ? heard.heard(ms) - startedAt : position, () => lighten());
+const now = (ms) => playing && startedAt !== null ? clamp((heard.heard(ms) - startedAt) * rate, position, song.duration) : position;
+const picture = new Picture(video, ms => playing && startedAt !== null ? (heard.heard(ms) - startedAt) * rate : position, () => lighten());
 function lighten() {      // this device can't keep up with the full picture
   if (!song?.small || video.src.endsWith(song.small)) return;
   try { localStorage.setItem("karaoke.light", 1); } catch { }
@@ -122,7 +133,7 @@ async function play(from = position) {
   if (me !== turn || !buffers) return;
   heard.reset();
   const at = ctx.currentTime + .08;
-  startedAt = at - from;
+  rate = song.speed / 100; startedAt = at - from / rate;
   sound(at);
   share(true); setTimeout(fetchAhead, 3000);
   // Let the picture roll when the first sound leaves the speakers, not when it is sent there.
@@ -130,7 +141,7 @@ async function play(from = position) {
 }
 /** Lets the music begin at a moment of the audio clock, where the song will be by then. */
 function sound(at) {
-  sources = Object.keys(gains).map(k => {
+  sources = Object.keys(gains).filter(k => buffers[k]).map(k => {
     const s = ctx.createBufferSource();
     s.buffer = buffers[k]; s.connect(gains[k]); s.connect(k === "vocals" ? ears.voice : ears.music); s.start(at, at - startedAt);
     return s;
@@ -139,28 +150,105 @@ function sound(at) {
 }
 /* The key. The server makes the song in another key within seconds. Until then it goes on in the old one, and then
    changes without a break. */
+/* Speed and single instruments work the same way. */
 const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n);
 let keyTimer, keyTurn = 0;
 function showKey(text = "") { $("#key output").textContent = signed(key); $("#key small").textContent = text; }
 function setKey(k) {
   if (!song || !buffers) return;
   key = clamp(k, -6, 6); showKey(t("Changing the key…")); share();
+  change(500);      // several presses in a row are one change
+}
+/** Goes on with the sound that `key`, `speed` and `apart` ask for, as soon as it is there. */
+function change(wait) {
   clearTimeout(keyTimer);
-  const me = ++keyTurn, { id } = song, want = key;
-  keyTimer = setTimeout(async () => {      // several presses in a row are one change
+  const me = ++keyTurn, s = song, want = { key, speed, apart };
+  keyTimer = setTimeout(async () => {
     try {
-      const next = await decoded(sounds(id, want));
-      if (me !== keyTurn || song?.id !== id) return;
-      buffers = next; song.key = want;
-      if (playing && startedAt !== null && ctx.currentTime + .1 - startedAt < song.duration - .5) {
-        const at = ctx.currentTime + .1;
-        for (const s of sources) { s.onended = null; s.stop(at); }
+      const next = await decoded(sounds(s.id, want.key, want.apart, want.speed));
+      if (me !== keyTurn || song !== s) return;
+      const tuned = s.key !== want.key, at = ctx.currentTime + .1;
+      buffers = next; Object.assign(s, want); mixer();
+      if (playing && startedAt !== null && (at - startedAt) * rate < s.duration - .5) {
+        const there = (at - startedAt) * rate;
+        for (const old of sources) { old.onended = null; old.stop(at); }
+        rate = s.speed / 100; startedAt = at - there / rate;
         sound(at);
       }
-      showKey(); api(`songs/${id}/key`, "PUT", { key: want }).catch(() => { });
-    } catch (e) { if (me === keyTurn && song?.id === id) { key = song.key; showKey(e.message); share(); } }
-  }, 500);
+      showKey(); showSpeed(); busy(); share();
+      if (tuned) api(`songs/${s.id}/key`, "PUT", { key: want.key }).catch(() => { });
+    } catch (e) {
+      if (me !== keyTurn || song !== s) return;
+      const tuning = key !== s.key;
+      ({ key, speed, apart } = s); showKey(tuning ? e.message : ""); showSpeed(); busy(tuning ? "" : e.message); share();
+    }
+  }, wait);
 }
+const busy = (text = "") => { $("#busy").textContent = text; };
+/** The sliders that suit what is played. A part that somebody does is quiet, one that is learned can be heard. */
+const memory = id => id === "music" ? id : use.learning ? "learn." + id : use.has(id) ? id : "along." + id;
+function mixer() {
+  for (const id of ["music", "voice", "drums", "guitar"]) $("#" + id).value = load(memory(id), id !== "music" && !use.learning && use.has(id) ? 0 : 1);
+  for (const p of ["drums", "guitar"]) $(`#${p}-vol`).hidden = !(song?.apart && use.has(p));
+  levels();
+}
+/** Gets what the chosen use needs: the single instruments, and the notes for learning. The song goes on meanwhile. */
+let suits = 0;
+async function suit() {
+  const me = ++suits, s = song, gone = () => me !== suits || song !== s;
+  if (!s || !buffers) return;
+  notes.set(s.notes);
+  if (!use.apart || s.apart && (!use.learning || s.notes)) { if (speed === s.speed) busy(); return; }
+  busy(t("Loading the song…"));
+  try {
+    for (let d = s.parts ? null : await api(`songs/${s.id}/parts`, "POST", {}); d && !d.ready; d = await api(`songs/${s.id}/parts`)) {
+      if (gone()) return;
+      if (d.stage === "failed") throw new Error(message(d.error));
+      if (!d.stage) throw new Error(t("Something went wrong."));
+      busy([d.stage === "queued" ? t("Waiting for its turn") : d.stage === "notes" ? t("Writing down the notes") : t("Taking the instruments apart"), d.setup ? t("the first time also downloads AI models, about 1.1 GB") : d.left && d.stage !== "queued" ? remaining(d.left) : ""].filter(Boolean).join(" · "));
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    if (gone()) return;
+    s.parts = true;
+    if (use.learning && !s.notes) { busy(t("Loading the song…")); s.notes = await api(`songs/${s.id}/notes`); }
+    if (gone()) return;
+    notes.set(s.notes);
+    if (s.apart) return speed === s.speed ? busy() : undefined;
+    apart = true; change(0);
+  } catch (e) { if (!gone()) busy(e.message); }
+}
+/** Called when somebody chose another use, here or on the home page. */
+function used() {
+  const learn = use.learning;
+  stage.dataset.use = use.mode; $("#doing").textContent = use.summary;
+  for (const id of ["backs", "styles", "crowds", "surprise", "skip", "fix"]) $("#" + id).hidden = learn;
+  $("#practice").hidden = $("#notes").hidden = !learn;
+  if (!learn) { loop = null; showLoop(); }
+  mixer(); words.refresh();
+  if (!song) return;
+  setStage(now()); share(); wake();
+  if (!learn && speed !== 100) { speed = 100; showSpeed(); change(0); }
+  suit();
+}
+
+/* Practising: slower, and the same few bars again and again. */
+function showSpeed() { $("#speed output").textContent = speed + " %"; }
+function setSpeed(v) {
+  if (!song || !buffers || !use.learning) return;
+  speed = clamp(v, 50, 100); showSpeed(); busy(t("Changing the speed…")); change(600);
+}
+function showLoop() { $("#loop").textContent = !loop ? t("Repeat from here") : loop.to ? `${t("Stop repeating")} ${clock(loop.from)}–${clock(loop.to)}` : t("Repeat until here"); $("#loop").setAttribute("aria-pressed", !!loop?.to); }
+function setLoop() {
+  if (!song || !buffers || !use.learning) return;
+  const at = now();
+  if (!loop) loop = { from: at };
+  else if (loop.to) loop = null;
+  else if (at < loop.from) loop = { from: at, to: loop.from }; else loop.to = Math.max(at, loop.from + 1);
+  showLoop();
+  if (loop?.to) play(loop.from);
+}
+$("#speed").onclick = e => e.target.value && e.target.tagName === "BUTTON" && setSpeed(speed + +e.target.value);
+$("#loop").onclick = setLoop;
 $("#key").onclick = e => e.target.value && e.target.tagName === "BUTTON" && setKey(key + +e.target.value);
 function pause() {
   position = now(); playing = false; turn++;
@@ -180,8 +268,8 @@ async function share(claim) {
   await ready;
   if (claim) mine = true;
   if (!mine || playing && startedAt === null || song && !buffers) return;      // nothing certain to tell yet
-  const ms = performance.now(), at = playing ? heard.heard(ms) - startedAt : position, on = stage.dataset;
-  api("show", "PUT", { id: song && buffers ? song.id : null, screen: screenId, playing, position: Math.max(0, at), at: shared.at(ms) - Math.min(0, at), nudge, back: on.back, style: on.style, music: +$("#music").value, voice: +$("#voice").value, key, singers }).catch(() => { });
+  const ms = performance.now(), at = playing ? (heard.heard(ms) - startedAt) * rate : position, on = stage.dataset;
+  api("show", "PUT", { id: song && buffers && !use.learning ? song.id : null, screen: screenId, playing, position: Math.max(0, at), at: shared.at(ms) - Math.min(0, at), nudge, back: on.back, style: on.style, music: +$("#music").value, voice: +$("#voice").value, key, singers }).catch(() => { });
 }
 setInterval(() => { if (song) share(); }, 4000);
 setInterval(() => shared.ask(2), 30000);
@@ -199,14 +287,15 @@ async function download(url, progress) {
     data.set(value, n); n += value.length; progress(n, total);
   }
 }
-function sounds(id, key = 0) {
-  const get = { id, key, parts: {}, tell: () => { } }, end = key ? `_${key > 0 ? "+" : "-"}${Math.abs(key)}.flac` : ".flac";
-  get.files = Promise.all(["instrumental", "vocals"].map(n => download(`/media/${id}/${n}${encodeURIComponent(end)}`, (now, all) => { get.parts[n] = [now, all]; get.tell(); })));
+function sounds(id, key = 0, apart = false, speed = 100) {
+  const names = apart ? ["rest", "vocals", "drums", "guitar"] : ["instrumental", "vocals"], other = `_${key < 0 ? "-" : "+"}${Math.abs(key)}${speed === 100 ? "" : "@" + speed}.flac`;
+  const get = { id, key, apart, parts: {}, tell: () => { } }, end = n => key || speed !== 100 || n === "rest" ? other : ".flac";
+  get.files = Promise.all(names.map(n => download(`/media/${id}/${n}${encodeURIComponent(end(n))}`, (now, all) => { get.parts[n] = [now, all]; get.tell(); })));
   get.files.catch(() => { });
   return get;
 }
 /** The sound, ready to play. Works on it only once. */
-const decoded = get => get.ready ??= get.files.then(async files => { const [instrumental, vocals] = await Promise.all(files.map(f => ctx.decodeAudioData(f))); return { instrumental, vocals }; });
+const decoded = get => get.ready ??= get.files.then(async files => { const [instrumental, vocals, drums, guitar] = await Promise.all(files.map(f => ctx.decodeAudioData(f))); return { instrumental, vocals, drums, guitar }; });
 function loading(text, part) {
   $("#loading").hidden = text === null; $("#loading span").textContent = text;
   const bar = $("#loading progress"); bar.hidden = part === null;
@@ -214,8 +303,9 @@ function loading(text, part) {
 }
 function fetchAhead() {
   const s = nextUp.find(s => s.ready);
-  if (!ctx || !s || !song || s.id === song.id || ahead?.id === s.id && ahead.key === s.key) return;
-  const get = ahead = sounds(s.id, s.key);
+  const single = use.apart && !!s?.parts;
+  if (!ctx || !s || !song || s.id === song.id || use.learning || ahead?.id === s.id && ahead.key === s.key && ahead.apart === single) return;
+  const get = ahead = sounds(s.id, s.key, single);
   if (document.documentElement.classList.contains("old")) return;      // a TV may not have the memory for two unpacked songs
   decoded(get).catch(() => { if (ahead === get) ahead = null; });      // tried again when its turn comes
 }
@@ -231,7 +321,7 @@ async function open(id) {
   try {
     const s = await api("songs/" + id);
     if (me !== openId) return;
-    song = s; position = 0; insists = false; setStage(0); key = taken?.id === id ? taken.key : s.key; singers = taken?.id === id ? taken.singers : []; song.key = key; taken = null; showKey(); cheers = { good: 0, bad: 0 }; picture.late = s.late || 0;
+    song = s; position = 0; insists = false; setStage(0); key = taken?.id === id ? taken.key : s.key; singers = taken?.id === id ? taken.singers : []; speed = 100; apart = use.apart && s.parts; Object.assign(song, { key, speed, apart }); taken = null; loop = null; showLoop(); showKey(); showSpeed(); busy(); mixer(); cheers = { good: 0, bad: 0 }; picture.late = s.late || 0;
     document.title = [s.artist, s.track].filter(Boolean).join(" – ");
     $("#now").textContent = [people(singers), document.title].filter(Boolean).join(": ");
     $("#seek").max = s.duration;
@@ -239,19 +329,21 @@ async function open(id) {
     if (s.video) video.src = `/media/${id}/${light(s)}`; else video.removeAttribute("src");
     audio();
     if (key) loading(t("Changing the key…"));
-    const get = ahead?.id === id && ahead.key === key ? ahead : sounds(id, key); ahead = null;
+    const get = ahead?.id === id && ahead.key === key && ahead.apart === apart ? ahead : sounds(id, key, apart); ahead = null;
     (get.tell = () => {
       const p = Object.values(get.parts); if (me !== openId || p.length < 2) return;
       const [n, all] = p.reduce(([a, b], [c, d]) => [a + c, b + d]), left = (performance.now() - begun) / 1000 * (all / n - 1);
       if (n === all) loading(t("Almost there…")); else loading(t("Loading the song: {0} of {1} MB", Math.round(n / 1e6), Math.round(all / 1e6)) + (left > 2 ? " · " + t("{0} s left", Math.round(left)) : ""), n / all);
     })();
-    const sound = await decoded(get).catch(() => me === openId && decoded(sounds(id, key)));      // one more try, the Wi-Fi may have hiccuped
+    const sound = await decoded(get).catch(() => me === openId && decoded(sounds(id, s.key, s.apart)));      // one more try, the Wi-Fi may have hiccuped
     if (me !== openId) return;
     buffers = sound;
     words.set(song.lyrics); ears.times = s.beats || [];
     loading(null, null);
     $("#big-play").hidden = false;
     icon(); wake(); tick();
+    suit();
+    if (use.learning) return;      // notes are looked at first, and then played
     if (!s.lyrics.lines.length) $("#fix").click();
     else if (ctx.state === "running" || navigator.userActivation?.hasBeenActive) play(0);
     if (performance.now() > elsewhere) share(true);
@@ -262,7 +354,7 @@ function close(another) {
   if (playing) pause();
   if (!$("#synctest").hidden) check(false);
   if (taps.on) taps.stop();
-  rest(false); clearTimeout(keyTimer); keyTurn++;
+  rest(false); clearTimeout(keyTimer); keyTurn++; suits++; notes.set(null); loop = null; busy();
   halt(); playing = false; turn++; song = buffers = null;
   video.removeAttribute("src"); video.load();
   if (!another) share();
@@ -282,7 +374,8 @@ function tick() {
   const t = now(performance.now() + 12);       // this drawing reaches the screen about one frame from now
   words.draw(t - nudge, stage.dataset.style);
   if (setStage(t)) share();
-  perform(t);
+  if (use.learning) notes.draw(t, use.lesson, song.key, loop); else perform(t);
+  if (playing && startedAt !== null && loop?.to && t >= loop.to) play(loop.from);
   if (document.activeElement !== $("#seek") || !dragging) $("#seek").value = t;
   $("#time").textContent = `${clock(t)} / ${clock(song.duration)}`;
   if (!usesVideo()) { if (!video.paused) video.pause(); }
@@ -319,6 +412,7 @@ function judge() {
 }
 async function finish() {
   if (taps.on) return taps.save();
+  if (use.learning) { if (loop?.to) return play(loop.from); pause(); position = 0; $("#big-play").hidden = false; return; }
   const { id } = song;
   pause(); position = 0;
   api(`songs/${id}/sung`, "POST", {}).catch(() => { });
@@ -356,6 +450,7 @@ async function skip() {
   rest(false);
   const next = await api("next/take", "POST", {}).catch(() => ({}));
   taken = next.id ? next : null;
+  if (next.id && use.learning) use.set({ mode: "perform" });      // the queue is for the stage
   if (next.id && next.id === location.hash.slice(1)) open(next.id); else location.hash = next.id || "";
 }
 $("#next").onclick = $("#skip").onclick = skip;
@@ -407,7 +502,7 @@ let idle, dragging = false;
 function wake() {
   stage.classList.remove("idle");
   clearTimeout(idle);
-  if (playing && $("#panel").hidden) idle = setTimeout(() => stage.classList.add("idle"), 2600);
+  if (playing && $("#panel").hidden && !use.learning) idle = setTimeout(() => stage.classList.add("idle"), 2600);
 }
 function choose(group, key, fallback) {
   const set = v => {
@@ -458,14 +553,13 @@ function check(on) {
 $("#check").onclick = () => check(true);
 $("#checked").onclick = () => check(false);
 $("#synctest").onclick = $("#delay").onclick = e => e.target.value && e.target.tagName === "BUTTON" && setDelay(+load("delay", 0) + +e.target.value);
-for (const [id, d] of [["music", 1], ["voice", 0]]) {
-  $("#" + id).value = load(id, d);
-  $("#" + id).oninput = e => { save(id, e.target.value); levels(); };
-}
+for (const id of ["music", "voice", "drums", "guitar"]) $("#" + id).oninput = e => { save(memory(id), e.target.value); levels(); };
 choose("#styles", "style", "fill");
 choose("#backs", "back", "video");
 choose("#crowds", "crowd", "on");
+used();
 $("#look").onclick = () => { const p = $("#panel"); p.hidden = !p.hidden; $("#look").setAttribute("aria-expanded", !p.hidden); wake(); };
+$("#doing").onclick = () => { $("#look").click(); $("#panel").scrollTop = 0; };
 const pressNext = (group, random) => {
   const all = [...document.querySelectorAll(group + " button")], i = all.findIndex(b => b.ariaPressed === "true");
   all[(i + (random ? 1 + Math.floor(Math.random() * (all.length - 1)) : 1)) % all.length].click();
@@ -511,6 +605,7 @@ new ResizeObserver(() => {
   const small = stage.clientWidth < 900 || stage.clientHeight < 480;
   stage.classList.toggle("small", small);
   if (small && $("#mix").parentNode !== $("#panel")) $("#panel").append($("#mix"), $("#surprise"), $("#fix"));
+  $("#doing").hidden = small;
   if (!small && $("#mix").parentNode === $("#panel")) { $("#time").after($("#mix")); $("#look").before($("#surprise")); $(".top").append($("#fix")); }
 }).observe(stage);
 new ResizeObserver(([e]) => stage.style.setProperty("--bar", e.target.offsetHeight + 8 + "px")).observe($(".bottom"));
@@ -523,14 +618,15 @@ addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft" && !range) seek(now() - 5);
   else if (e.key === "ArrowRight" && !range) seek(now() + 5);
   else if (e.key === "f") full();
+  else if (e.key === "+") setKey(key + 1);
+  else if (e.key === "-") setKey(key - 1);
+  else if (e.key === "Escape") location.hash = "";
+  else if (use.learning) { if (e.key === "r") setLoop(); else if (e.key === ",") setSpeed(speed - 10); else if (e.key === ".") setSpeed(speed + 10); else return; }
   else if (e.key === "s") pressNext("#backs");
   else if (e.key === "l") pressNext("#styles");
   else if (e.key === "x") surprise();
   else if (e.key === "c") party.confetti();
   else if (e.key === "n") skip();
-  else if (e.key === "+") setKey(key + 1);
-  else if (e.key === "-") setKey(key - 1);
-  else if (e.key === "Escape") location.hash = "";
   else return;
   e.preventDefault(); wake();
 });

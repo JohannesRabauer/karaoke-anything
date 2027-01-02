@@ -233,6 +233,34 @@ textarea { width: 100%; margin-top: .5rem; background: var(--raised); border: 0;
 #online input { accent-color: var(--spot); width: 1.15rem; height: 1.15rem; margin: .2rem 0 0; flex: none; }
 .nocover { display: grid; place-items: center; font-size: 1.8rem; font-style: normal; color: var(--spot); }
 #key small { color: var(--spot); }
+.use .tabs { display: inline-flex; background: var(--raised); border-radius: .8rem; padding: .3rem; max-width: 100%; }
+.use .tabs button { min-height: 2.75rem; padding: .4rem 1.5rem; border-radius: .6rem; font-weight: 700; font-size: 1.1rem; }
+.use p { margin: .7rem 0 .6rem; color: var(--quiet); }
+.use .picks { display: flex; flex-wrap: wrap; gap: .5rem; }
+.nogap .use .picks > :not(:last-child) { margin-right: .5rem; margin-bottom: .5rem; }
+.use .picks button { min-height: 2.75rem; padding: .4rem 1.2rem; border-radius: 2rem; background: var(--raised); font-weight: 600; }
+.use button:hover { background: var(--line); }
+.use button[aria-pressed=true] { background: var(--spot); color: #1d1600; }
+#panel .tabs { background: var(--raised); }
+#doing { font-weight: 600; background: rgba(255, 255, 255, .133); white-space: nowrap; }
+#busy { position: absolute; z-index: 2; top: 4.4rem; left: 50%; transform: translateX(-50%); margin: 0; padding: .5rem 1.1rem; border-radius: 2rem; background: var(--raised); color: var(--spot); font-weight: 600; text-align: center; max-width: 90%; }
+#busy:empty { display: none; }
+#stage { --words: 5vh; }
+#notes { position: absolute; left: var(--side); width: calc(100% - 2*var(--side)); top: 4.4rem; height: calc(100vh - 4.4rem - var(--bar,9rem) - 2.9*var(--words)); }
+#stage[data-use=learn]:not(#none) #lyrics { font-size: var(--words); top: auto; bottom: var(--bar,9rem); display: block; }
+#stage[data-use=learn] #party { display: none; }
+#practice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.1rem; }
+.nogap #practice > :not(:last-child) { margin-right: 1.1rem; margin-bottom: .4rem; }
+#practice button { background: rgba(255, 255, 255, .133); min-height: 2.5rem; min-width: 2.5rem; }
+#practice #loop { font-variant-numeric: tabular-nums; }
+#practice button[aria-pressed=true] { background: var(--spot); color: #1d1600; font-weight: 600; }
+#stage[data-use=learn].small .row { flex-wrap: wrap; }
+#stage[data-use=learn].small #look span { display: none; }
+@media (max-height:480px) {
+#stage[data-use=learn] .lyric + .lyric { display: none; }
+#notes { top: 3.6rem; height: calc(100vh - 3.6rem - var(--bar,9rem) - 1.4*var(--words)); }
+#stage[data-use=learn] .bottom { padding-top: .6rem; }
+}
 #stage { --top: calc(4rem + env(safe-area-inset-top)); }
 @media (max-aspect-ratio:4/5) {
 #video, #scene { top: var(--top); height: 56.25vw; bottom: auto; }
